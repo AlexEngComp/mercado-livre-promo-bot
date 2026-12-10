@@ -27,6 +27,13 @@ npm install
 npm start
 ```
 
+> Se o `npm install` falhar com `Failed to set up chrome v146.0.7680.31` / `All providers failed for chrome`: é a pasta quebrada do Chrome 146 no cache. Apague só ela e instale pulando o download do Chrome (o robô já usa o Chrome 159 que você baixou para o robô do Pilates):
+> ```bash
+> rmdir /s /q C:\Users\alex_\.cache\puppeteer\chrome\win64-146.0.7680.31
+> set PUPPETEER_SKIP_DOWNLOAD=1
+> npm install
+> ```
+
 Ou no Windows: clique duas vezes em `start-windows.bat`.
 
 1. Aparece um QR Code no terminal
