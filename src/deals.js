@@ -143,15 +143,25 @@ function debugEnabled() {
 // A página de busca muitas vezes mostra o selo OFF sem o preço riscado,
 // por isso o selo é essencial: sem ele, ofertas com desconto real
 // voltam com 0% e são descartadas pelo filtro.
+//
+// Layout atual: cartões poly-card (li.poly-card / div.poly-card) com
+// .poly-component__title e .poly-price__current; os seletores
+// ui-search antigos são mantidos como fallback.
 function extractItemsFromPage() {
   const items = [];
+  const seenLinks = new Set();
   const cards = document.querySelectorAll(
-    'li.ui-search-layout__item, div.ui-search-result, li.ui-search-result'
+    'li.ui-search-layout__item, div.ui-search-result, li.ui-search-result,' +
+    ' li.poly-card, div.poly-card'
   );
   cards.forEach((card) => {
-    const linkEl = card.querySelector('a.ui-search-link, a.ui-search-item__group__element');
+    const linkEl = card.querySelector('a.ui-search-link, a.ui-search-item__group__element, a.poly-component__title');
     const permalink = linkEl ? linkEl.href : null;
     if (!permalink) return;
+    // Um cartão poly pode estar aninhado dentro de um
+    // li.ui-search-layout__item: desduplica pelo permalink.
+    if (seenLinks.has(permalink)) return;
+    seenLinks.add(permalink);
     const titleEl = card.querySelector(
       '.ui-search-item__title, .poly-component__title, h2 a'
     );
@@ -166,10 +176,18 @@ function extractItemsFromPage() {
     if (secondLine && !originalText) originalText = secondLine.textContent;
     // Preço atual: primeira fração que NÃO está dentro de <s> nem da
     // segunda linha (senão pegamos o preço original riscado como atual).
+    // Preço atual: no cartão poly, o preço fica em
+    // .poly-price__current; nos antigos, é a primeira fração que NÃO
+    // está dentro de <s> nem da segunda linha (senão pegamos o preço
+    // original riscado como atual). Ignora também parcelas ("12x R$").
+    const currentPriceEl = card.querySelector('.poly-price__current .andes-money-amount__fraction');
+    if (currentPriceEl) priceText = currentPriceEl.textContent;
     const fracs = card.querySelectorAll('.andes-money-amount__fraction');
     for (const f of fracs) {
+      if (priceText) break;
       if (f.closest('s')) continue;
       if (f.closest('.ui-search-price__second-line')) continue;
+      if (f.closest('.poly-price__installments')) continue;
       priceText = f.textContent;
       break;
     }
@@ -210,11 +228,21 @@ async function scrapeQuery(query, limit, browser) {
     const url = `${SEARCH_BASE}${encodeURIComponent(query)}`;
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page
-      .waitForSelector('li.ui-search-layout__item, div.ui-search-result', { timeout: 20000 })
+      .waitForSelector('li.ui-search-layout__item, div.ui-search-result, li.poly-card, div.poly-card', { timeout: 20000 })
       .catch(() => null);
     // Deixa a lista terminar de carregar.
     await new Promise((r) => setTimeout(r, 2000));
     const raw = await page.evaluate(extractItemsFromPage);
+    // Debug: se nenhum cartão foi achado, mostra o título da página e
+    // o início do texto visível — distingue página de captcha/bloqueio
+    // de uma simples mudança de layout. Não registra o HTML inteiro.
+    if (debugEnabled() && raw.length === 0) {
+      const pageTitle = await page.title().catch(() => '');
+      const bodyStart = await page.evaluate(
+        () => (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      ).catch(() => '');
+      console.log(`[debug] 0 cartões — título da página: "${pageTitle}" | início do texto: "${bodyStart}"`);
+    }
     const deals = [];
     // Debug opt-in (DEBUG_SCRAPER=1): quantos cartões a página
     // devolveu e o detalhe dos 3 primeiros — diz se os seletores
