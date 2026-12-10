@@ -1,17 +1,30 @@
 // O Melhor Preço — buscar ofertas no Mercado Livre (site MLB)
-// Fonte: API pública api.mercadolibre.com/sites/MLB/search
-// Sem credencial ela pode devolver 403 em alguns IPs/servidores
-// (foi o que aconteceu neste servidor de testes); com um token de
-// aplicativo do Mercado Livre (developers.mercadolivre.com.br,
-// gratuito) ou rodando no PC de casa, a busca funciona.
-// Passe o token em ML_ACCESS_TOKEN (variável de ambiente ou .env).
-// Sem token, a busca é feita sem autenticação, como a API pública
-// documenta.
+//
+// MODO PADRÃO (sem token): raspagem da página de busca
+// https://lista.mercadolivre.com.br/<termo> com um Chrome headless
+// (puppeteer-core, o mesmo Chrome que o robô do WhatsApp já usa,
+// apontado por PUPPETEER_EXECUTABLE_PATH). Não precisa de aplicativo
+// nem de token do Mercado Livre.
+//
+// MODO OPCIONAL (com token): se ML_ACCESS_TOKEN estiver definido, usa
+// a API api.mercadolibre.com/sites/MLB/search com o token. A API sem
+// token devolve 403 em vários IPs (inclusive no PC do Alex e neste
+// servidor), por isso ela NÃO é mais o caminho padrão.
+//
+// Em ambos os modos, cada oferta sai no mesmo formato:
+// { id, title, price, originalPrice, discountPct, permalink }
+// e o link de afiliado (meli.la por produto, em affiliate-links.json)
+// continua funcionando igual — a origem da busca não muda o link.
 
 const fs = require('fs');
 const path = require('path');
+const puppeteer = require('puppeteer-core');
 
 const API_BASE = 'https://api.mercadolibre.com/sites/MLB/search';
+const SEARCH_BASE = 'https://lista.mercadolivre.com.br/';
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 // ---------- afiliado ----------
 function loadAffiliateLinks(config) {
@@ -39,28 +52,43 @@ function applyAffiliateLink(deal, config, affiliateLinks) {
   return { url: deal.permalink, affiliated: false };
 }
 
-// ---------- busca na API ----------
+// ---------- util: preço / desconto ----------
+function parseBRL(text) {
+  if (!text) return null;
+  const digits = String(text).replace(/[^\d]/g, '');
+  if (!digits) return null;
+  const n = Number(digits);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function toDeal({ id, title, price, originalPrice, permalink }) {
+  const discountPct =
+    originalPrice && originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+  return { id, title, price, originalPrice: originalPrice || null, discountPct, permalink };
+}
+
+// Extrai o ID do anúncio (MLB + dígitos) do link do produto.
+// Ex.: .../MLB-1234567890-... ou .../MLB1234567890-...
+function idFromPermalink(permalink) {
+  if (!permalink) return null;
+  const m = permalink.match(/MLB-?(\d{6,})/i);
+  return m ? `MLB${m[1]}` : null;
+}
+
+// ---------- busca na API (só com token) ----------
 // results: [{ id, title, price, original_price, permalink, thumbnail, category_id }]
 function parseResults(json) {
   const results = (json && json.results) || [];
   return results
-    .map((r) => {
-      const price = Number(r.price);
-      const original = r.original_price ? Number(r.original_price) : null;
-      const discountPct = original && original > price
-        ? Math.round(((original - price) / original) * 100)
-        : 0;
-      return {
-        id: r.id,
-        title: r.title,
-        price,
-        originalPrice: original,
-        discountPct,
-        permalink: r.permalink,
-        thumbnail: r.thumbnail,
-        categoryId: r.category_id,
-      };
-    })
+    .map((r) => toDeal({
+      id: r.id,
+      title: r.title,
+      price: Number(r.price),
+      originalPrice: r.original_price ? Number(r.original_price) : null,
+      permalink: r.permalink,
+    }))
     .filter((d) => d.id && d.title && Number.isFinite(d.price) && d.price > 0 && d.permalink);
 }
 
@@ -79,23 +107,124 @@ async function fetchQuery(query, limit, token) {
   return parseResults(await res.json());
 }
 
-// Busca em todas as queries, filtra desconto mínimo, ordena por
-// desconto (maior primeiro) e devolve no máximo maxPerCheck ofertas.
+// ---------- raspagem da página de busca (modo padrão) ----------
+// Roda dentro da página: lê os cartões de resultado e devolve
+// [{ title, priceText, originalText, permalink }] crus.
+function extractItemsFromPage() {
+  const items = [];
+  const cards = document.querySelectorAll(
+    'li.ui-search-layout__item, div.ui-search-result, li.ui-search-result'
+  );
+  cards.forEach((card) => {
+    const linkEl = card.querySelector('a.ui-search-link, a.ui-search-item__group__element');
+    const permalink = linkEl ? linkEl.href : null;
+    if (!permalink) return;
+    const titleEl = card.querySelector(
+      '.ui-search-item__title, .poly-component__title, h2 a'
+    );
+    const title = titleEl ? titleEl.textContent.trim() : linkEl.title || '';
+    // Preço atual: primeiro valor dentro do bloco principal de preço.
+    let priceText = null;
+    let originalText = null;
+    // Preço original (riscado): fica num <s> ou na segunda linha de preço.
+    const struck = card.querySelector('s .andes-money-amount__fraction, s');
+    if (struck) originalText = struck.textContent;
+    const secondLine = card.querySelector('.ui-search-price__second-line .andes-money-amount__fraction');
+    if (secondLine && !originalText) originalText = secondLine.textContent;
+    // Preço atual: primeira fração que NÃO está dentro de <s> nem da
+    // segunda linha (senão pegamos o preço original riscado como atual).
+    const fracs = card.querySelectorAll('.andes-money-amount__fraction');
+    for (const f of fracs) {
+      if (f.closest('s')) continue;
+      if (f.closest('.ui-search-price__second-line')) continue;
+      priceText = f.textContent;
+      break;
+    }
+    items.push({ title, priceText, originalText, permalink });
+  });
+  return items;
+}
+
+// Raspa uma busca com o navegador já aberto (reaproveitado entre queries).
+async function scrapeQuery(query, limit, browser) {
+  const page = await browser.newPage();
+  try {
+    await page.setUserAgent(USER_AGENT);
+    await page.setViewport({ width: 1280, height: 900 });
+    const url = `${SEARCH_BASE}${encodeURIComponent(query)}`;
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page
+      .waitForSelector('li.ui-search-layout__item, div.ui-search-result', { timeout: 20000 })
+      .catch(() => null);
+    // Deixa a lista terminar de carregar.
+    await new Promise((r) => setTimeout(r, 2000));
+    const raw = await page.evaluate(extractItemsFromPage);
+    const deals = [];
+    for (const item of raw) {
+      if (deals.length >= limit) break;
+      const id = idFromPermalink(item.permalink);
+      const price = parseBRL(item.priceText);
+      const originalPrice = parseBRL(item.originalText);
+      if (!id || !item.title || !price) continue;
+      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink });
+      deals.push(deal);
+    }
+    return deals;
+  } finally {
+    await page.close().catch(() => null);
+  }
+}
+
+async function launchScraperBrowser() {
+  const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+  return puppeteer.launch({
+    headless: true,
+    ...(executablePath ? { executablePath } : {}),
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+  });
+}
+
+// ---------- fetchDeals ----------
+// Com token (ML_ACCESS_TOKEN): API. Sem token: raspagem via Chrome.
+// Filtra desconto mínimo, ordena por desconto (maior primeiro) e
+// devolve no máximo maxPerCheck ofertas.
 async function fetchDeals(config, token) {
   const all = [];
   const seen = new Set();
-  for (const q of config.queries) {
-    try {
-      const deals = await fetchQuery(q, config.resultsPerQuery, token);
-      for (const d of deals) {
-        if (seen.has(d.id)) continue;
-        seen.add(d.id);
-        if (d.discountPct >= config.minDiscountPercent) all.push(d);
+  const keep = (d) => {
+    if (seen.has(d.id)) return;
+    seen.add(d.id);
+    if (d.discountPct >= config.minDiscountPercent) all.push(d);
+  };
+
+  if (token) {
+    for (const q of config.queries) {
+      try {
+        const deals = await fetchQuery(q, config.resultsPerQuery, token);
+        deals.forEach(keep);
+      } catch (e) {
+        console.error(`[ofertas] busca "${q}" falhou:`, e.message);
       }
-    } catch (e) {
-      console.error(`[ofertas] busca "${q}" falhou:`, e.message);
+    }
+  } else {
+    let browser = null;
+    try {
+      browser = await launchScraperBrowser();
+      for (const q of config.queries) {
+        try {
+          const deals = await scrapeQuery(q, config.resultsPerQuery, browser);
+          deals.forEach(keep);
+        } catch (e) {
+          console.error(`[ofertas] raspagem "${q}" falhou:`, e.message);
+        }
+        // Pausa entre buscas para não parecer robô apressado.
+        await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 3000));
+      }
+    } finally {
+      if (browser) await browser.close().catch(() => null);
     }
   }
+
   all.sort((a, b) => b.discountPct - a.discountPct || a.price - b.price);
   return all.slice(0, config.maxPerCheck);
 }
@@ -120,4 +249,17 @@ function formatDeal(deal, link) {
   return lines.join('\n');
 }
 
-module.exports = { fetchDeals, fetchQuery, parseResults, applyAffiliateLink, loadAffiliateLinks, formatDeal, formatBRL };
+module.exports = {
+  fetchDeals,
+  fetchQuery,
+  parseResults,
+  scrapeQuery,
+  extractItemsFromPage,
+  launchScraperBrowser,
+  idFromPermalink,
+  parseBRL,
+  applyAffiliateLink,
+  loadAffiliateLinks,
+  formatDeal,
+  formatBRL,
+};

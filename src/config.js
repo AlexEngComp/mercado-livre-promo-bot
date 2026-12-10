@@ -42,8 +42,12 @@ module.exports = {
     'kit ferramentas',
   ],
 
-  // Quantos resultados pedir por busca na API.
+  // Quantos resultados pedir por busca (API) ou ler por página (raspagem).
   resultsPerQuery: 20,
+
+  // Pausa entre uma busca e outra na raspagem, em milissegundos.
+  // Evita muitas requisições seguidas ao site.
+  scrapeDelayMs: 3000,
 
   // ---- Link de afiliado ----
   // IMPORTANTE: os links meli.la são links curtos POR PRODUTO, criados

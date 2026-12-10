@@ -1,9 +1,10 @@
 // Teste do buscador de ofertas — sem WhatsApp.
 // Uso: node src/test-deals.js
-// 1) Tenta a API pública do Mercado Livre de verdade.
-// 2) Se a API falhar (ex.: 403 neste servidor), testa o filtro e a
-//    formatação com uma resposta de exemplo da API, para provar que
-//    a lógica de desconto/ordenação funciona.
+// Sem ML_ACCESS_TOKEN: testa a raspagem da página de busca ao vivo
+// (Chrome headless, igual ao robô). Com ML_ACCESS_TOKEN: testa a API.
+// Se a busca ao vivo falhar (ex.: captcha neste servidor), testa o
+// filtro e a formatação com uma resposta de exemplo, para provar que
+// a lógica de desconto/ordenação funciona.
 const config = require('./config');
 const { fetchDeals, parseResults, formatDeal, applyAffiliateLink } = require('./deals');
 
@@ -17,11 +18,13 @@ const SAMPLE_API_RESPONSE = {
 };
 
 (async () => {
-  console.log('--- 1) API pública do Mercado Livre (ao vivo) ---');
+  const token = process.env.ML_ACCESS_TOKEN || null;
+  console.log(`--- 1) Busca ao vivo (${token ? 'API com token' : 'raspagem via Chrome, sem token'}) ---`);
   try {
-    const deals = await fetchDeals({ ...config, queries: ['smartphone', 'fone de ouvido'], maxPerCheck: 5 }, process.env.ML_ACCESS_TOKEN || null);
+    const deals = await fetchDeals({ ...config, queries: ['smartphone', 'fone de ouvido'], maxPerCheck: 5 }, token);
     console.log(`OK — ${deals.length} oferta(s) com >= ${config.minDiscountPercent}% de desconto:`);
     deals.forEach((d) => console.log(`  - ${d.title} | de R$ ${d.originalPrice} por R$ ${d.price} (-${d.discountPct}%) | ${d.permalink}`));
+    if (!deals.length) console.log('  (nenhuma oferta com desconto mínimo nessas buscas — o filtro funcionou, só não havia oferta)');
   } catch (e) {
     console.log('FALHOU (ao vivo):', e.message);
   }

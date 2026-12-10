@@ -4,7 +4,7 @@ Posta promoções do Mercado Livre no grupo de WhatsApp **“o melhor preço”*
 
 ## O que o robô faz
 
-- Busca ofertas na API pública do Mercado Livre (site MLB) em três focos — eletrônicos, produtos para carro e ferramentas (veja `queries` em `src/config.js`)
+- Busca ofertas no Mercado Livre em três focos — eletrônicos, produtos para carro e ferramentas (veja `queries` em `src/config.js`). **Modo padrão: raspagem da página de busca com o Chrome** (o mesmo Chrome que o robô do WhatsApp já usa). Não precisa de aplicativo nem de token do Mercado Livre
 - Só posta oferta com desconto de verdade: **>= 15%** (preço atual menor que o preço original), ordenada pelo maior desconto
 - Posta no máximo **5 ofertas novas por hora**, para não inundar o grupo
 - Não repete a mesma oferta: os anúncios já postados ficam em `src/posted.json`
@@ -52,8 +52,30 @@ Tudo em `src/config.js`:
 - `maxPerCheck: 5` — no máximo 5 ofertas novas por verificação
 - `minDiscountPercent: 15` — desconto mínimo em %
 - `queries` — termos buscados no Mercado Livre (adicione ou tire à vontade)
+- `scrapeDelayMs: 3000` — pausa entre uma busca e outra na raspagem
 
-## Link de afiliado — leia com atenção
+## Como o robô busca as ofertas (sem token)
+
+Por padrão o robô abre a página de busca do Mercado Livre (`lista.mercadolivre.com.br/<termo>`) num Chrome headless, lê os anúncios da página e calcula o desconto a partir do preço atual e do preço original riscado. É o mesmo Chrome que o robô do WhatsApp já usa (`PUPPETEER_EXECUTABLE_PATH`, configurado no `start-windows.bat`).
+
+Não precisa criar aplicativo no Mercado Livre nem configurar token — foi por isso que o modo mudou: a API sem token devolvia **403** até no PC do Alex, e a criação do aplicativo no site do Mercado Livre falhava com erro genérico.
+
+Se o site mostrar captcha ou bloquear a raspagem, o robô registra o erro no terminal e tenta de novo na próxima verificação (de hora em hora). Para testar só o buscador, sem WhatsApp:
+
+```bash
+npm run test-deals
+```
+
+## API do Mercado Livre e token (opcional)
+
+Se você tiver um token de aplicativo do Mercado Livre (`developers.mercadolivre.com.br`), o robô usa a API `https://api.mercadolibre.com/sites/MLB/search` em vez da raspagem. Basta definir a variável antes de ligar:
+
+```bash
+set ML_ACCESS_TOKEN=SEU_TOKEN
+npm start
+```
+
+Sem o token, o robô raspa a página (modo padrão). Com o token, usa a API.
 
 Os links `meli.la` são links curtos **por produto**, criados no painel de afiliados do Mercado Livre. **Não existe uma forma pública de gerar um `meli.la` automaticamente** sem as credenciais do afiliado, e este robô não inventa link, API nem token de afiliado.
 
@@ -64,21 +86,6 @@ Hoje o robô posta o **permalink do produto** (o link normal do anúncio). Para 
 
 Enquanto nenhum dos dois estiver configurado, o robô posta o link normal (sem comissão) e avisa isso no terminal a cada verificação.
 
-## API do Mercado Livre e token (opcional)
-
-A busca usa a API pública `https://api.mercadolibre.com/sites/MLB/search` (site MLB), sem autenticação. Em alguns servidores/IPs o Mercado Livre devolve **403** nessa rota — foi o que aconteceu no servidor onde este protótipo foi testado (a busca ao vivo falhou com 403, e a página do site caiu no captcha). Nesse caso, crie um aplicativo gratuito em developers.mercadolivre.com.br e passe o token:
-
-```bash
-set ML_ACCESS_TOKEN=SEU_TOKEN
-npm start
-```
-
-Ou rode o robô no PC de casa, com IP residencial. Para testar só o buscador, sem WhatsApp:
-
-```bash
-npm run test-deals
-```
-
 ## Avisos importantes
 
 - Este protótipo usa `whatsapp-web.js` (não oficial, via QR). Funciona para testar e volume baixo, mas a Meta pode bloquear o número que posta em grupo com frequência. Para produção, o recomendado é a **API oficial do WhatsApp Business (Meta Cloud API)**.
@@ -88,7 +95,7 @@ npm run test-deals
 ## Arquivos
 
 - `src/index.js` — robô completo (WhatsApp, grupo, verificação de hora em hora)
-- `src/deals.js` — busca na API do Mercado Livre, filtro de desconto, link de afiliado, mensagem
+- `src/deals.js` — busca de ofertas (raspagem via Chrome por padrão, API com token opcional), filtro de desconto, link de afiliado, mensagem
 - `src/config.js` — grupo, frequência, desconto mínimo, buscas, afiliado
 - `src/test-deals.js` — testa o buscador sem WhatsApp (`npm run test-deals`)
 - `src/posted.json` — anúncios já postados (não apagar, senão reposta tudo)
