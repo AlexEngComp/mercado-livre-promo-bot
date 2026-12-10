@@ -238,6 +238,21 @@ function extractItemsFromPage() {
 // do robô (src/.chrome-profile-copy) e abrir o Chrome da raspagem
 // com essa cópia como userDataDir.
 //
+// A cópia reproduz a estrutura de uma pasta "User Data" do Chrome:
+//   src/.chrome-profile-copy/Default/      <- perfil copiado
+//   src/.chrome-profile-copy/Local State   <- arquivo com a chave
+//                                             que descriptografa os cookies
+// Isso importa por dois motivos:
+//  1) userDataDir tem que ser a pasta "User Data", não o perfil em
+//     si: passar a pasta do perfil direto faz o Chrome criar um
+//     perfil Default novo e vazio dentro dela (ou seja, deslogado).
+//  2) desde o Chrome 127 os cookies são criptografados com uma
+//     chave guardada no arquivo "Local State" (app-bound encryption).
+//     Sem copiar esse arquivo, os cookies copiados não podem ser
+//     descriptografados e o Chrome abre deslogado — foi exatamente
+//     o que aconteceu na primeira versão da cópia (só Default/,
+//     sem "Local State": tela de login do ML continuou aparecendo).
+//
 // É uma CÓPIA, não o perfil ao vivo: usar o perfil ao vivo direto
 // quebraria por causa do travamento (lock) do Chrome enquanto o
 // Chrome normal dele está aberto. A cópia é refeita a cada abertura
@@ -248,8 +263,9 @@ function extractItemsFromPage() {
 // o GitHub. Os cookies do Chrome são criptografados para o usuário/
 // máquina dele, por isso a cópia só funciona no PC dele.
 //
-// Se a pasta do perfil não existir (ou a cópia falhar), o navegador
-// abre sem perfil e registra um aviso — o ML pode pedir login.
+// Se a pasta do perfil (ou o "Local State") não existir, ou a cópia
+// falhar, o navegador abre sem perfil e registra um aviso — o ML
+// pode pedir login.
 const CHROME_PROFILE_COPY_DIR = path.join(__dirname, '.chrome-profile-copy');
 const PROFILE_SKIP_DIRS = new Set(['Cache', 'Code Cache', 'GPUCache']);
 const PROFILE_SKIP_FILES = new Set(['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'lock']);
@@ -274,13 +290,19 @@ function copyDirSync(src, dest) {
   }
 }
 
-// Copia o perfil Default do Chrome para a pasta local do robô e
-// devolve o caminho da cópia, ou null se não foi possível.
+// Copia o perfil Default do Chrome + o arquivo "Local State" para
+// a pasta local do robô, reproduzindo a estrutura de uma pasta
+// "User Data" (cópia/Default + cópia/Local State), e devolve o
+// caminho da cópia (a ser usado como userDataDir), ou null se não
+// foi possível. Sem o "Local State", os cookies copiados não podem
+// ser descriptografados e o Chrome abre deslogado.
 function prepareChromeProfileCopy() {
   if (process.platform !== 'win32') return null;
   const home = process.env.USERPROFILE || '';
   if (!home) return null;
-  const source = path.join(home, 'AppData', 'Local', 'Google', 'Chrome', 'User Data', 'Default');
+  const userData = path.join(home, 'AppData', 'Local', 'Google', 'Chrome', 'User Data');
+  const source = path.join(userData, 'Default');
+  const localState = path.join(userData, 'Local State');
   if (!fs.existsSync(source)) {
     console.warn(
       '[ofertas] Perfil do Chrome não encontrado em ' + source +
@@ -289,9 +311,18 @@ function prepareChromeProfileCopy() {
     );
     return null;
   }
+  if (!fs.existsSync(localState)) {
+    console.warn(
+      '[ofertas] Arquivo "Local State" do Chrome não encontrado em ' + localState +
+      ' — sem ele os cookies copiados não podem ser descriptografados' +
+      ' e o Mercado Livre pode pedir login.'
+    );
+    return null;
+  }
   try {
     fs.rmSync(CHROME_PROFILE_COPY_DIR, { recursive: true, force: true });
-    copyDirSync(source, CHROME_PROFILE_COPY_DIR);
+    copyDirSync(source, path.join(CHROME_PROFILE_COPY_DIR, 'Default'));
+    fs.copyFileSync(localState, path.join(CHROME_PROFILE_COPY_DIR, 'Local State'));
     return CHROME_PROFILE_COPY_DIR;
   } catch (e) {
     console.warn('[ofertas] Não consegui copiar o perfil do Chrome:', e.message,
