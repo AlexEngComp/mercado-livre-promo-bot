@@ -19,6 +19,10 @@ const SAMPLE_API_RESPONSE = {
 
 (async () => {
   const token = process.env.ML_ACCESS_TOKEN || null;
+  // Debug da raspagem ligado no teste (DEBUG_SCRAPER=1): por busca,
+  // quantos cartões foram achados e o detalhe dos 3 primeiros.
+  // O robô no WhatsApp não define essa variável e fica silencioso.
+  process.env.DEBUG_SCRAPER = '1';
   console.log(`--- 1) Busca ao vivo (${token ? 'API com token' : 'raspagem via Chrome, sem token'}) ---`);
   try {
     const deals = await fetchDeals({ ...config, queries: ['smartphone', 'fone de ouvido'], maxPerCheck: 5 }, token);

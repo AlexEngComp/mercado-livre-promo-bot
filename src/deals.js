@@ -124,6 +124,15 @@ async function fetchQuery(query, limit, token) {
 }
 
 // ---------- raspagem da página de busca (modo padrão) ----------
+// Debug opt-in: com DEBUG_SCRAPER=1, a raspagem registra por busca
+// quantos cartões foram encontrados e o detalhe dos 3 primeiros
+// (preço, original, selo OFF, desconto calculado). O caminho do
+// WhatsApp (src/index.js) não define essa variável, então o robô
+// em produção continua silencioso; só o teste (test-deals.js) liga.
+let debugTotals = null;
+function debugEnabled() {
+  return process.env.DEBUG_SCRAPER === '1';
+}
 // Roda dentro da página: lê os cartões de resultado e devolve
 // [{ title, priceText, originalText, badgePct, permalink }] crus.
 // O desconto pode vir de três lugares (nesta ordem de preferência):
@@ -207,6 +216,28 @@ async function scrapeQuery(query, limit, browser) {
     await new Promise((r) => setTimeout(r, 2000));
     const raw = await page.evaluate(extractItemsFromPage);
     const deals = [];
+    // Debug opt-in (DEBUG_SCRAPER=1): quantos cartões a página
+    // devolveu e o detalhe dos 3 primeiros — diz se os seletores
+    // estão errados para o layout atual ou se não há desconto mesmo.
+    if (debugEnabled()) {
+      console.log(`[debug] busca "${query}": ${raw.length} cartão(ões) encontrado(s)`);
+      raw.slice(0, 3).forEach((item, i) => {
+        const id = idFromPermalink(item.permalink);
+        const price = parseBRL(item.priceText);
+        const originalPrice = parseBRL(item.originalText);
+        const deal = id && price
+          ? toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink, badgePct: item.badgePct })
+          : null;
+        const title = (item.title || '(sem título)').slice(0, 60);
+        console.log(
+          `[debug]   ${i + 1}) ${title} | preço: ${item.priceText || '—'}` +
+          ` | original: ${item.originalText || '—'}` +
+          ` | selo: ${item.badgePct != null ? item.badgePct + '%' : '—'}` +
+          ` | desconto: ${deal ? deal.discountPct + '%' : 'inválido'}`
+        );
+      });
+      if (debugTotals) debugTotals.cards += raw.length;
+    }
     for (const item of raw) {
       if (deals.length >= limit) break;
       const id = idFromPermalink(item.permalink);
@@ -215,6 +246,10 @@ async function scrapeQuery(query, limit, browser) {
       if (!id || !item.title || !price) continue;
       const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink, badgePct: item.badgePct });
       deals.push(deal);
+      if (debugTotals) {
+        debugTotals.valid += 1;
+        if (deal.discountPct > 0) debugTotals.withDiscount += 1;
+      }
     }
     return deals;
   } finally {
@@ -255,6 +290,7 @@ async function fetchDeals(config, token) {
     }
   } else {
     let browser = null;
+    if (debugEnabled()) debugTotals = { cards: 0, valid: 0, withDiscount: 0 };
     try {
       browser = await launchScraperBrowser();
       for (const q of config.queries) {
@@ -270,6 +306,18 @@ async function fetchDeals(config, token) {
     } finally {
       if (browser) await browser.close().catch(() => null);
     }
+    // Resumo do debug: total de cartões vistos, ofertas válidas e
+    // quantas tinham algum desconto — separa "seletor quebrado" de
+    // "não há desconto de verdade".
+    if (debugEnabled() && debugTotals) {
+      console.log(
+        `[debug] total: ${debugTotals.cards} cartão(ões) em ${config.queries.length} busca(s)` +
+        ` | ${debugTotals.valid} oferta(s) válida(s)` +
+        ` | ${debugTotals.withDiscount} com algum desconto (>0%)` +
+        ` | ${all.length} com >= ${config.minDiscountPercent}%`
+      );
+      debugTotals = null;
+    }
   }
 
   all.sort((a, b) => b.discountPct - a.discountPct || a.price - b.price);
@@ -282,11 +330,18 @@ function formatBRL(value) {
 }
 
 function formatDeal(deal, link) {
+  // Com desconto: mostra "De X por Y" e o %. Sem desconto (o robô
+  // agora posta todas as ofertas), mostra só o preço atual.
+  const priceLines = deal.originalPrice
+    ? [
+        `💰 De ${formatBRL(deal.originalPrice)} por *${formatBRL(deal.price)}*`,
+        `📉 Desconto de *${deal.discountPct}%*`,
+      ]
+    : [`💰 *${formatBRL(deal.price)}*`];
   const lines = [
     `🔥 *${deal.title}*`,
     '',
-    `💰 De ${formatBRL(deal.originalPrice)} por *${formatBRL(deal.price)}*`,
-    `📉 Desconto de *${deal.discountPct}%*`,
+    ...priceLines,
     '',
     `🛒 ${link.url}`,
   ];

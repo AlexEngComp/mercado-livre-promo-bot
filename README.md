@@ -5,7 +5,7 @@ Posta promoções do Mercado Livre no grupo de WhatsApp **“o melhor preço”*
 ## O que o robô faz
 
 - Busca ofertas no Mercado Livre em três focos — eletrônicos, produtos para carro e ferramentas (veja `queries` em `src/config.js`). **Modo padrão: raspagem da página de busca com o Chrome** (o mesmo Chrome que o robô do WhatsApp já usa). Não precisa de aplicativo nem de token do Mercado Livre
-- Só posta oferta com desconto de verdade: **>= 15%**, ordenada pelo maior desconto. O desconto é lido do preço original riscado ("de R$ X por R$ Y") **ou do selo "25% OFF"** da lista — muitas buscas mostram só o selo, sem o preço riscado
+- Posta **todas as ofertas encontradas** (sem filtro de desconto — `minDiscountPercent: 0` em `src/config.js`), ordenadas pelo maior desconto primeiro. Quando há desconto, ele é lido do preço original riscado ("de R$ X por R$ Y") **ou do selo "25% OFF"** da lista — muitas buscas mostram só o selo, sem o preço riscado. Ofertas sem desconto aparecem só com o preço atual
 - Posta no máximo **5 ofertas novas por hora**, para não inundar o grupo
 - Não repete a mesma oferta: os anúncios já postados ficam em `src/posted.json`
 - Ao ligar, lista os grupos que encontra no terminal e só posta quando acha o grupo **“o melhor preço”** pelo nome exato
@@ -50,7 +50,7 @@ Tudo em `src/config.js`:
 - `groupName: 'o melhor preço'` — nome exato do grupo
 - `checkIntervalMinutes: 60` — verificar a cada 1 hora
 - `maxPerCheck: 5` — no máximo 5 ofertas novas por verificação
-- `minDiscountPercent: 15` — desconto mínimo em %
+- `minDiscountPercent: 0` — posta todas as ofertas (0 = sem filtro; suba para 15 para voltar a postar só com desconto)
 - `queries` — termos buscados no Mercado Livre (adicione ou tire à vontade)
 - `scrapeDelayMs: 3000` — pausa entre uma busca e outra na raspagem
 
@@ -65,6 +65,8 @@ Se o site mostrar captcha ou bloquear a raspagem, o robô registra o erro no ter
 ```bash
 npm run test-deals
 ```
+
+O teste liga o debug da raspagem (`DEBUG_SCRAPER=1`): mostra por busca quantos cartões foram encontrados e o detalhe dos 3 primeiros (preço, original, selo OFF, desconto calculado), além do total — isso diz se os seletores estão errados ou se não há desconto mesmo. O robô no WhatsApp não mostra essas linhas.
 
 ## API do Mercado Livre e token (opcional)
 
@@ -95,7 +97,7 @@ Enquanto nenhum dos dois estiver configurado, o robô posta o link normal (sem c
 ## Arquivos
 
 - `src/index.js` — robô completo (WhatsApp, grupo, verificação de hora em hora)
-- `src/deals.js` — busca de ofertas (raspagem via Chrome por padrão, API com token opcional), filtro de desconto, link de afiliado, mensagem
+- `src/deals.js` — busca de ofertas (raspagem via Chrome por padrão, API com token opcional), link de afiliado, mensagem
 - `src/config.js` — grupo, frequência, desconto mínimo, buscas, afiliado
 - `src/test-deals.js` — testa o buscador sem WhatsApp (`npm run test-deals`)
 - `src/posted.json` — anúncios já postados (não apagar, senão reposta tudo)

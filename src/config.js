@@ -14,7 +14,9 @@ module.exports = {
   maxPerCheck: 5,
 
   // Desconto mínimo em % para uma oferta entrar no grupo.
-  minDiscountPercent: 15,
+  // 0 = postar TODAS as ofertas encontradas (pedido do Alex, 2026-12-10).
+  // Para voltar a filtrar só com desconto, suba de novo (ex.: 15).
+  minDiscountPercent: 0,
 
   // Buscas no Mercado Livre (site MLB). Foco do Alex, 2026-12-10:
   // eletrônicos, produtos para carro e ferramentas.
