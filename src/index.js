@@ -1,0 +1,123 @@
+// O Melhor Preço — Robô de promoções do Mercado Livre para WhatsApp
+// Protótipo com whatsapp-web.js (QR Code), mesmo estilo do robô Lunares.
+// Rode: npm install && npm start, escaneie o QR com o seu WhatsApp.
+// O robô lista os grupos que encontra, procura o grupo configurado
+// em src/config.js e posta no máximo 5 ofertas novas por hora.
+// NÃO posta nada até encontrar o grupo pelo nome exato.
+// Para produção / negócio, o caminho recomendado é migrar para a
+// API oficial do WhatsApp Business (Meta Cloud API) — mesmo fluxo,
+// só muda a camada de envio/recebimento. Veja o README.
+
+const fs = require('fs');
+const path = require('path');
+const qrcode = require('qrcode-terminal');
+const { Client, LocalAuth } = require('whatsapp-web.js');
+const config = require('./config');
+const { fetchDeals, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
+
+const POSTED_PATH = path.join(__dirname, 'posted.json');
+
+// ---------- já postados (não repetir a mesma oferta) ----------
+// Formato: { "MLB1234567890": "2026-12-10T14:00:00.000Z", ... }
+function loadPosted() {
+  try {
+    return JSON.parse(fs.readFileSync(POSTED_PATH, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+function savePosted(posted) {
+  fs.writeFileSync(POSTED_PATH, JSON.stringify(posted, null, 2));
+}
+
+// ---------- WhatsApp ----------
+const client = new Client({
+  authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '.wwebjs_auth') }),
+  puppeteer: {
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    // Se o Chrome baixado for outra versão, aponte para ele:
+    // set PUPPETEER_EXECUTABLE_PATH=C:\Users\alex_\.cache\puppeteer\chrome\win64-159.0.8154.59\chrome-win64\chrome.exe
+    ...(process.env.PUPPETEER_EXECUTABLE_PATH
+      ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH }
+      : {}),
+  },
+});
+
+client.on('qr', (qr) => {
+  console.log('Escaneie o QR Code com o seu WhatsApp:');
+  qrcode.generate(qr, { small: true });
+});
+client.on('auth_failure', (m) => console.error('Falha de autenticação:', m));
+
+let groupChat = null;
+
+async function findGroup() {
+  const chats = await client.getChats();
+  const groups = chats.filter((c) => c.isGroup);
+  console.log(`[grupo] ${groups.length} grupo(s) encontrado(s):`);
+  groups.forEach((g) => console.log(`  - ${g.name}`));
+  const wanted = config.groupName.trim().toLowerCase();
+  groupChat = groups.find((g) => (g.name || '').trim().toLowerCase() === wanted) || null;
+  if (!groupChat) {
+    console.error(
+      `[grupo] ❌ Grupo "${config.groupName}" NÃO encontrado. ` +
+      'Crie o grupo no WhatsApp, adicione o número do robô e reinicie. ' +
+      'Nenhuma oferta será postada até o grupo existir.'
+    );
+  } else {
+    console.log(`[grupo] ✅ Grupo encontrado: "${groupChat.name}"`);
+  }
+  return groupChat;
+}
+
+async function checkAndPost() {
+  if (!groupChat) {
+    console.log('[ofertas] Pulando verificação: grupo não encontrado.');
+    return;
+  }
+  console.log(`[ofertas] Verificando promoções (${new Date().toLocaleString('pt-BR')})...`);
+  const token = process.env.ML_ACCESS_TOKEN || null;
+  let deals;
+  try {
+    deals = await fetchDeals(config, token);
+  } catch (e) {
+    console.error('[ofertas] Falha ao buscar ofertas:', e.message);
+    return;
+  }
+  const posted = loadPosted();
+  const fresh = deals.filter((d) => !posted[d.id]);
+  if (!fresh.length) {
+    console.log('[ofertas] Nenhuma oferta nova com desconto nesta verificação.');
+    return;
+  }
+  const affiliateLinks = loadAffiliateLinks(config);
+  let affiliatedCount = 0;
+  for (const deal of fresh) {
+    const link = applyAffiliateLink(deal, config, affiliateLinks);
+    if (link.affiliated) affiliatedCount += 1;
+    try {
+      await groupChat.sendMessage(formatDeal(deal, link));
+      posted[deal.id] = new Date().toISOString();
+      console.log(`[ofertas] ✅ Postado: ${deal.title} (-${deal.discountPct}%)`);
+    } catch (e) {
+      console.error(`[ofertas] Falha ao postar ${deal.id}:`, e.message);
+    }
+  }
+  savePosted(posted);
+  if (!affiliatedCount) {
+    console.log('[ofertas] ⚠️ Nenhum link de afiliado configurado: as ofertas foram postadas com o link normal do produto (sem comissão). Veja o README.');
+  }
+  console.log(`[ofertas] ${fresh.length} oferta(s) nova(s) nesta verificação.`);
+}
+
+client.on('ready', async () => {
+  console.log('✅ O Melhor Preço — robô pronto e conectado.');
+  await findGroup();
+  await checkAndPost();
+  const ms = config.checkIntervalMinutes * 60 * 1000;
+  setInterval(checkAndPost, ms);
+  console.log(`[ofertas] Próxima verificação em ${config.checkIntervalMinutes} minuto(s).`);
+});
+
+client.initialize();
