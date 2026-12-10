@@ -5,7 +5,7 @@ Posta promoções do Mercado Livre no grupo de WhatsApp **“o melhor preço”*
 ## O que o robô faz
 
 - Busca ofertas no Mercado Livre em três focos — eletrônicos, produtos para carro e ferramentas (veja `queries` em `src/config.js`). **Modo padrão: raspagem da página de busca com o Chrome** (o mesmo Chrome que o robô do WhatsApp já usa). Não precisa de aplicativo nem de token do Mercado Livre
-- Só posta oferta com desconto de verdade: **>= 15%** (preço atual menor que o preço original), ordenada pelo maior desconto
+- Só posta oferta com desconto de verdade: **>= 15%**, ordenada pelo maior desconto. O desconto é lido do preço original riscado ("de R$ X por R$ Y") **ou do selo "25% OFF"** da lista — muitas buscas mostram só o selo, sem o preço riscado
 - Posta no máximo **5 ofertas novas por hora**, para não inundar o grupo
 - Não repete a mesma oferta: os anúncios já postados ficam em `src/posted.json`
 - Ao ligar, lista os grupos que encontra no terminal e só posta quando acha o grupo **“o melhor preço”** pelo nome exato
@@ -56,7 +56,7 @@ Tudo em `src/config.js`:
 
 ## Como o robô busca as ofertas (sem token)
 
-Por padrão o robô abre a página de busca do Mercado Livre (`lista.mercadolivre.com.br/<termo>`) num Chrome headless, lê os anúncios da página e calcula o desconto a partir do preço atual e do preço original riscado. É o mesmo Chrome que o robô do WhatsApp já usa (`PUPPETEER_EXECUTABLE_PATH`, configurado no `start-windows.bat`).
+Por padrão o robô abre a página de busca do Mercado Livre (`lista.mercadolivre.com.br/<termo>`) num Chrome headless, lê os anúncios da página e calcula o desconto a partir do preço original riscado **ou do selo "% OFF"** do anúncio (quando só o selo existe, o preço original é recalculado a partir do desconto). É o mesmo Chrome que o robô do WhatsApp já usa (`PUPPETEER_EXECUTABLE_PATH`, configurado no `start-windows.bat`).
 
 Não precisa criar aplicativo no Mercado Livre nem configurar token — foi por isso que o modo mudou: a API sem token devolvia **403** até no PC do Alex, e a criação do aplicativo no site do Mercado Livre falhava com erro genérico.
 

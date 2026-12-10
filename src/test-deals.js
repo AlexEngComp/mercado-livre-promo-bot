@@ -6,7 +6,7 @@
 // filtro e a formatação com uma resposta de exemplo, para provar que
 // a lógica de desconto/ordenação funciona.
 const config = require('./config');
-const { fetchDeals, parseResults, formatDeal, applyAffiliateLink } = require('./deals');
+const { fetchDeals, parseResults, toDeal, formatDeal, applyAffiliateLink } = require('./deals');
 
 const SAMPLE_API_RESPONSE = {
   results: [
@@ -31,10 +31,13 @@ const SAMPLE_API_RESPONSE = {
 
   console.log('\n--- 2) Lógica de filtro/formatação (resposta de exemplo) ---');
   const parsed = parseResults(SAMPLE_API_RESPONSE);
+  // Caso do selo OFF: sem preço original riscado, só "25% OFF" no cartão.
+  const badgeOnly = toDeal({ id: 'MLB555', title: 'Parafusadeira 12V', price: 299, originalPrice: null, permalink: 'https://produto.mercadolivre.com.br/MLB555', badgePct: 40 });
+  parsed.push(badgeOnly);
   const filtered = parsed
     .filter((d) => d.discountPct >= config.minDiscountPercent)
     .sort((a, b) => b.discountPct - a.discountPct);
-  console.log(`De ${parsed.length} anúncios, ${filtered.length} com >= ${config.minDiscountPercent}% de desconto:`);
+  console.log(`De ${parsed.length} anúncios, ${filtered.length} com >= ${config.minDiscountPercent}% de desconto (inclui 1 só com selo OFF, sem preço riscado):`);
   filtered.forEach((d) => {
     console.log(`  - ${d.title} (-${d.discountPct}%)`);
     console.log(formatDeal(d, applyAffiliateLink(d, config, {})));

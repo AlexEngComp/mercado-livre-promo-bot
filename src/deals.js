@@ -11,6 +11,11 @@
 // token devolve 403 em vários IPs (inclusive no PC do Alex e neste
 // servidor), por isso ela NÃO é mais o caminho padrão.
 //
+// O desconto na raspagem vem do preço original riscado ("de R$ X por
+// R$ Y") OU do selo "25% OFF" do cartão — a lista muitas vezes mostra
+// o selo sem o preço riscado, e sem o selo essas ofertas voltariam
+// com 0% e seriam descartadas.
+//
 // Em ambos os modos, cada oferta sai no mesmo formato:
 // { id, title, price, originalPrice, discountPct, permalink }
 // e o link de afiliado (meli.la por produto, em affiliate-links.json)
@@ -61,11 +66,22 @@ function parseBRL(text) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function toDeal({ id, title, price, originalPrice, permalink }) {
-  const discountPct =
+function toDeal({ id, title, price, originalPrice, permalink, badgePct }) {
+  // Desconto primário: preço original riscado ("de R$ X por R$ Y").
+  let discountPct =
     originalPrice && originalPrice > price
       ? Math.round(((originalPrice - price) / originalPrice) * 100)
       : 0;
+  // Fallback: selo "25% OFF" da lista. Muitas páginas de busca do
+  // Mercado Livre mostram o selo de desconto sem o preço original
+  // riscado — sem ele, o desconto seria 0 e a oferta seria descartada.
+  // Quando só o selo existe, recalcula o preço original a partir dele.
+  if (!discountPct && badgePct && badgePct > 0 && badgePct < 100) {
+    discountPct = badgePct;
+    if (!originalPrice) {
+      originalPrice = Math.round(price / (1 - badgePct / 100));
+    }
+  }
   return { id, title, price, originalPrice: originalPrice || null, discountPct, permalink };
 }
 
@@ -109,7 +125,15 @@ async function fetchQuery(query, limit, token) {
 
 // ---------- raspagem da página de busca (modo padrão) ----------
 // Roda dentro da página: lê os cartões de resultado e devolve
-// [{ title, priceText, originalText, permalink }] crus.
+// [{ title, priceText, originalText, badgePct, permalink }] crus.
+// O desconto pode vir de três lugares (nesta ordem de preferência):
+//  1) preço original riscado (<s> ou segunda linha de preço);
+//  2) selo "25% OFF" no cartão (classe .ui-search-price__discount ou
+//     qualquer texto "% OFF" dentro do cartão);
+//  3) texto "de R$ 1.999" no cartão (quando não há <s>).
+// A página de busca muitas vezes mostra o selo OFF sem o preço riscado,
+// por isso o selo é essencial: sem ele, ofertas com desconto real
+// voltam com 0% e são descartadas pelo filtro.
 function extractItemsFromPage() {
   const items = [];
   const cards = document.querySelectorAll(
@@ -140,7 +164,30 @@ function extractItemsFromPage() {
       priceText = f.textContent;
       break;
     }
-    items.push({ title, priceText, originalText, permalink });
+    // Selo de desconto "25% OFF": elemento próprio ou qualquer texto
+    // "% OFF" dentro do cartão. Cap em 90% para ignorar lixo.
+    let badgePct = null;
+    const badgeEl = card.querySelector(
+      '.ui-search-price__discount, .andes-money-amount__discount, .poly-price__discount'
+    );
+    const badgeText = badgeEl ? badgeEl.textContent : card.textContent;
+    const badgeMatch = badgeText.match(/(\d{1,2})\s*%\s*OFF/i);
+    if (badgeMatch) {
+      const pct = parseInt(badgeMatch[1], 10);
+      if (pct > 0 && pct <= 90) badgePct = pct;
+    }
+    // Texto "de R$ 1.999" no cartão (fallback para o preço original).
+    // Só vale se for maior que o preço atual — senão é o próprio preço
+    // atual escrito como "a partir de R$ ..." e estragaria a mensagem.
+    if (!originalText && priceText) {
+      const deMatch = card.textContent.match(/de\s*R\$\s*([\d.,]+)/i);
+      if (deMatch) {
+        const deVal = Number(deMatch[1].replace(/[^\d]/g, ''));
+        const priceVal = Number(String(priceText).replace(/[^\d]/g, ''));
+        if (deVal > priceVal) originalText = deMatch[1];
+      }
+    }
+    items.push({ title, priceText, originalText, badgePct, permalink });
   });
   return items;
 }
@@ -166,7 +213,7 @@ async function scrapeQuery(query, limit, browser) {
       const price = parseBRL(item.priceText);
       const originalPrice = parseBRL(item.originalText);
       if (!id || !item.title || !price) continue;
-      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink });
+      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink, badgePct: item.badgePct });
       deals.push(deal);
     }
     return deals;
@@ -253,6 +300,7 @@ module.exports = {
   fetchDeals,
   fetchQuery,
   parseResults,
+  toDeal,
   scrapeQuery,
   extractItemsFromPage,
   launchScraperBrowser,
