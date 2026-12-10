@@ -70,6 +70,15 @@ npm run test-deals
 
 O teste liga o debug da raspagem (`DEBUG_SCRAPER=1`): mostra por busca quantos cartões foram encontrados e o detalhe dos 3 primeiros (preço, original, selo OFF, desconto calculado), além do total — isso diz se os seletores estão errados ou se não há desconto mesmo. O robô no WhatsApp não mostra essas linhas.
 
+**Se o Mercado Livre continuar pedindo login no teste:** rode uma vez com o Chrome visível, para ver se o perfil logado passa quando o navegador aparece na tela (o modo headless pode ser detectado como robô mesmo com os cookies copiados). Feche o Chrome normal antes, depois rode:
+
+```bash
+set SCRAPER_HEADED=1
+npm run test-deals
+```
+
+O teste também mostra, no início, qual Chrome está sendo usado, qual pasta de perfil, e se a cópia tem `Default/Cookies` (ou `Default/Network/Cookies`) e `Local State` — se algum deles estiver como `FALTA`, a cópia do perfil está incompleta e o login não funciona.
+
 ## API do Mercado Livre e token (opcional)
 
 Se você tiver um token de aplicativo do Mercado Livre (`developers.mercadolivre.com.br`), o robô usa a API `https://api.mercadolibre.com/sites/MLB/search` em vez da raspagem. Basta definir a variável antes de ligar:

@@ -425,8 +425,29 @@ async function launchScraperBrowser() {
   // Perfil com o login do Mercado Livre (cópia local, refeita a cada
   // abertura). Sem ele, o ML mostra a tela de login e volta 0 cartões.
   const userDataDir = prepareChromeProfileCopy();
+  // Modo com janela visível: SCRAPER_HEADED=1 abre o Chrome na tela
+  // em vez de headless. Serve para testar uma vez se o ML deixa o
+  // perfil logado passar quando o navegador é visível (o headless
+  // pode ser detectado como robô mesmo com os cookies copiados).
+  const headed = process.env.SCRAPER_HEADED === '1';
+  // Debug (DEBUG_SCRAPER=1): o que o navegador vai usar de fato —
+  // diz se o Chrome certo foi achado e se a cópia do perfil está
+  // completa (sem Cookies / Local State, o login não funciona).
+  if (debugEnabled()) {
+    const cookiesPath = userDataDir ? path.join(userDataDir, 'Default', 'Cookies') : null;
+    const networkCookiesPath = userDataDir ? path.join(userDataDir, 'Default', 'Network', 'Cookies') : null;
+    const localStatePath = userDataDir ? path.join(userDataDir, 'Local State') : null;
+    console.log(
+      `[debug] navegador: headed=${headed}` +
+      ` | chrome: ${executablePath || '(nenhum encontrado)'}` +
+      ` | userDataDir: ${userDataDir || '(sem perfil)'}` +
+      ` | Default/Cookies: ${cookiesPath ? (fs.existsSync(cookiesPath) ? 'existe' : 'FALTA') : '—'}` +
+      ` | Default/Network/Cookies: ${networkCookiesPath ? (fs.existsSync(networkCookiesPath) ? 'existe' : 'FALTA') : '—'}` +
+      ` | Local State: ${localStatePath ? (fs.existsSync(localStatePath) ? 'existe' : 'FALTA') : '—'}`
+    );
+  }
   return puppeteer.launch({
-    headless: true,
+    headless: !headed,
     ...(executablePath ? { executablePath } : {}),
     ...(userDataDir ? { userDataDir } : {}),
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
