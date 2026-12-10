@@ -60,6 +60,8 @@ Por padrão o robô abre a página de busca do Mercado Livre (`lista.mercadolivr
 
 Não precisa criar aplicativo no Mercado Livre nem configurar token — foi por isso que o modo mudou: a API sem token devolvia **403** até no PC do Alex, e a criação do aplicativo no site do Mercado Livre falhava com erro genérico.
 
+**Login do Mercado Livre:** o site mostra uma tela de login para um Chrome limpo ("Olá! Para continuar, acesse sua conta..."), e com ela a busca volta vazia. Por isso o robô copia o perfil do Google Chrome do Alex — onde ele já está logado no Mercado Livre — para `src/.chrome-profile-copy/` e abre a raspagem com essa cópia. É só uma cópia local (o perfil ao vivo não pode ser usado direto porque o Chrome trava ele enquanto está aberto), refeita a cada verificação, sem as pastas de cache. A cópia fica só no PC dele, está no `.gitignore` e nunca vai para o GitHub. **Antes de ligar o robô, entre no Mercado Livre no seu Chrome normal** — se não estiver logado lá, a cópia também não tem login. Se o perfil não for encontrado, o robô avisa no terminal e tenta mesmo assim, mas o site pode pedir login.
+
 Se o site mostrar captcha ou bloquear a raspagem, o robô registra o erro no terminal e tenta de novo na próxima verificação (de hora em hora). Para testar só o buscador, sem WhatsApp:
 
 ```bash
@@ -101,6 +103,7 @@ Enquanto nenhum dos dois estiver configurado, o robô posta o link normal (sem c
 - `src/config.js` — grupo, frequência, desconto mínimo, buscas, afiliado
 - `src/test-deals.js` — testa o buscador sem WhatsApp (`npm run test-deals`)
 - `src/posted.json` — anúncios já postados (não apagar, senão reposta tudo)
+- `src/.chrome-profile-copy/` — cópia do perfil do Chrome com o login do Mercado Livre, criada na hora (local, ignorada pelo git)
 - `src/affiliate-links.json` — links curtos meli.la por produto (opcional)
 - `package.json` — dependências
 - `start-windows.bat` — atalho para ligar no Windows

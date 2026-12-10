@@ -6,6 +6,13 @@
 // apontado por PUPPETEER_EXECUTABLE_PATH). Não precisa de aplicativo
 // nem de token do Mercado Livre.
 //
+// LOGIN: o Mercado Livre mostra uma tela de login para um Chrome
+// limpo ("Olá! Para continuar, acesse sua conta...") e a busca volta
+// vazia. Por isso o navegador da raspagem abre com uma CÓPIA do
+// perfil Default do Google Chrome do Alex (onde ele já está logado
+// no ML) — veja prepareChromeProfileCopy() abaixo. A cópia é local,
+// refeita a cada abertura, e está no .gitignore.
+//
 // MODO OPCIONAL (com token): se ML_ACCESS_TOKEN estiver definido, usa
 // a API api.mercadolibre.com/sites/MLB/search com o token. A API sem
 // token devolve 403 em vários IPs (inclusive no PC do Alex e neste
@@ -219,6 +226,93 @@ function extractItemsFromPage() {
   return items;
 }
 
+// ---------- perfil do Chrome com login do Mercado Livre ----------
+// O Mercado Livre mostra uma tela de login ("Olá! Para continuar,
+// acesse sua conta...") para um Chrome limpo/headless, e com ela
+// nenhum cartão de resultado aparece (0 cartões). A API também
+// devolve 403 sem token e a criação do app no site do ML falhava,
+// então a raspagem precisa rodar LOGADA.
+//
+// Solução: copiar o perfil Default do Google Chrome do Alex
+// (onde ele já está logado no Mercado Livre) para uma pasta local
+// do robô (src/.chrome-profile-copy) e abrir o Chrome da raspagem
+// com essa cópia como userDataDir.
+//
+// É uma CÓPIA, não o perfil ao vivo: usar o perfil ao vivo direto
+// quebraria por causa do travamento (lock) do Chrome enquanto o
+// Chrome normal dele está aberto. A cópia é refeita a cada abertura
+// do navegador da raspagem, então o login fica sempre atualizado.
+// Pastas de cache enormes (Cache, Code Cache, GPUCache) e arquivos
+// de trava (SingletonLock etc.) são pulados para a cópia ser rápida.
+// A cópia fica só no PC dele e está no .gitignore — nunca vai para
+// o GitHub. Os cookies do Chrome são criptografados para o usuário/
+// máquina dele, por isso a cópia só funciona no PC dele.
+//
+// Se a pasta do perfil não existir (ou a cópia falhar), o navegador
+// abre sem perfil e registra um aviso — o ML pode pedir login.
+const CHROME_PROFILE_COPY_DIR = path.join(__dirname, '.chrome-profile-copy');
+const PROFILE_SKIP_DIRS = new Set(['Cache', 'Code Cache', 'GPUCache']);
+const PROFILE_SKIP_FILES = new Set(['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'lock']);
+
+function copyDirSync(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    try {
+      if (entry.isDirectory()) {
+        if (PROFILE_SKIP_DIRS.has(entry.name)) continue;
+        copyDirSync(srcPath, destPath);
+      } else if (entry.isFile()) {
+        if (PROFILE_SKIP_FILES.has(entry.name)) continue;
+        fs.copyFileSync(srcPath, destPath);
+      }
+    } catch {
+      // Arquivo travado pelo Chrome aberto (ex.: Cookies em uso):
+      // pula só esse arquivo e continua a cópia.
+    }
+  }
+}
+
+// Copia o perfil Default do Chrome para a pasta local do robô e
+// devolve o caminho da cópia, ou null se não foi possível.
+function prepareChromeProfileCopy() {
+  if (process.platform !== 'win32') return null;
+  const home = process.env.USERPROFILE || '';
+  if (!home) return null;
+  const source = path.join(home, 'AppData', 'Local', 'Google', 'Chrome', 'User Data', 'Default');
+  if (!fs.existsSync(source)) {
+    console.warn(
+      '[ofertas] Perfil do Chrome não encontrado em ' + source +
+      ' — o Mercado Livre pode pedir login e a busca voltar vazia.' +
+      ' Entre no Mercado Livre no seu Chrome normal primeiro.'
+    );
+    return null;
+  }
+  try {
+    fs.rmSync(CHROME_PROFILE_COPY_DIR, { recursive: true, force: true });
+    copyDirSync(source, CHROME_PROFILE_COPY_DIR);
+    return CHROME_PROFILE_COPY_DIR;
+  } catch (e) {
+    console.warn('[ofertas] Não consegui copiar o perfil do Chrome:', e.message,
+      '— a busca vai sem login e o Mercado Livre pode pedir login.');
+    return null;
+  }
+}
+
+// Descobre o Chrome instalado do Google, se existir.
+function resolveInstalledChromePath() {
+  if (process.platform !== 'win32') return undefined;
+  const candidates = [
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return undefined;
+}
+
 // Raspa uma busca com o navegador já aberto (reaproveitado entre queries).
 async function scrapeQuery(query, limit, browser) {
   const page = await browser.newPage();
@@ -232,6 +326,14 @@ async function scrapeQuery(query, limit, browser) {
       .catch(() => null);
     // Deixa a lista terminar de carregar.
     await new Promise((r) => setTimeout(r, 2000));
+    // Dispensa o banner de cookies, se aparecer ("Aceitar cookies" /
+    // "Entendi"). Só tenta clicar; nunca falha a busca se não existir.
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const banner = btns.find((b) => /aceitar cookies|entendi|aceitar/i.test(b.textContent || ''));
+      if (banner) banner.click();
+    }).catch(() => null);
+    await new Promise((r) => setTimeout(r, 800));
     const raw = await page.evaluate(extractItemsFromPage);
     // Debug: se nenhum cartão foi achado, mostra o título da página e
     // o início do texto visível — distingue página de captcha/bloqueio
@@ -286,10 +388,16 @@ async function scrapeQuery(query, limit, browser) {
 }
 
 async function launchScraperBrowser() {
-  const executablePath = resolveChromeExecutablePath();
+  // Chrome: o instalado do Google primeiro (combina com o perfil
+  // copiado), senão o Chrome 159 do cache do Puppeteer.
+  const executablePath = resolveInstalledChromePath() || resolveChromeExecutablePath();
+  // Perfil com o login do Mercado Livre (cópia local, refeita a cada
+  // abertura). Sem ele, o ML mostra a tela de login e volta 0 cartões.
+  const userDataDir = prepareChromeProfileCopy();
   return puppeteer.launch({
     headless: true,
     ...(executablePath ? { executablePath } : {}),
+    ...(userDataDir ? { userDataDir } : {}),
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
 }
@@ -408,6 +516,9 @@ module.exports = {
   scrapeQuery,
   extractItemsFromPage,
   launchScraperBrowser,
+  prepareChromeProfileCopy,
+  resolveInstalledChromePath,
+  copyDirSync,
   idFromPermalink,
   parseBRL,
   applyAffiliateLink,
