@@ -258,12 +258,33 @@ async function scrapeQuery(query, limit, browser) {
 }
 
 async function launchScraperBrowser() {
-  const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
+  const executablePath = resolveChromeExecutablePath();
   return puppeteer.launch({
     headless: true,
     ...(executablePath ? { executablePath } : {}),
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
+}
+
+// Descobre o Chrome a usar, nesta ordem:
+// 1) PUPPETEER_EXECUTABLE_PATH (definida pelo start-windows.bat);
+// 2) o Chrome 159 que o robô já baixou em
+//    %USERPROFILE%\.cache\puppeteer\chrome\win64-159.0.8154.59\chrome-win64\chrome.exe
+//    (só usa se o arquivo existir);
+// 3) nada — aí o puppeteer-core falha com a mensagem pedindo
+//    executablePath, que o teste mostra como dica.
+// Sem o passo 2, `npm run test-deals` numa janela comum falhava
+// de cara ("An 'executablePath' or 'channel' must be specified"),
+// porque a variável só existe dentro do start-windows.bat.
+function resolveChromeExecutablePath() {
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) return process.env.PUPPETEER_EXECUTABLE_PATH;
+  const home = process.env.USERPROFILE || process.env.HOME || '';
+  if (!home) return undefined;
+  const fallback = path.join(
+    home, '.cache', 'puppeteer', 'chrome',
+    'win64-159.0.8154.59', 'chrome-win64', 'chrome.exe'
+  );
+  return fs.existsSync(fallback) ? fallback : undefined;
 }
 
 // ---------- fetchDeals ----------

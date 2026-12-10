@@ -31,6 +31,9 @@ const SAMPLE_API_RESPONSE = {
     if (!deals.length) console.log('  (nenhuma oferta com desconto mínimo nessas buscas — o filtro funcionou, só não havia oferta)');
   } catch (e) {
     console.log('FALHOU (ao vivo):', e.message);
+    if (/executablePath/i.test(e.message)) {
+      console.log('Dica: o Chrome não foi encontrado. Rode com PUPPETEER_EXECUTABLE_PATH apontando para o chrome.exe, ou use o start-windows.bat.');
+    }
   }
 
   console.log('\n--- 2) Lógica de filtro/formatação (resposta de exemplo) ---');
