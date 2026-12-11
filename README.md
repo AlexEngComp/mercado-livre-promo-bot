@@ -60,7 +60,20 @@ Por padrão o robô abre a página de busca do Mercado Livre (`lista.mercadolivr
 
 Não precisa criar aplicativo no Mercado Livre nem configurar token — foi por isso que o modo mudou: a API sem token devolvia **403** até no PC do Alex, e a criação do aplicativo no site do Mercado Livre falhava com erro genérico.
 
-**Login do Mercado Livre:** o site mostra uma tela de login para um Chrome limpo ("Olá! Para continuar, acesse sua conta..."), e com ela a busca volta vazia. Por isso o robô copia o perfil do Google Chrome do Alex — onde ele já está logado no Mercado Livre — para `src/.chrome-profile-copy/` e abre a raspagem com essa cópia. A cópia reproduz a estrutura de uma pasta "User Data": `Default/` (o perfil) e o arquivo `Local State` (com a chave que descriptografa os cookies — sem ele os cookies copiados não funcionam e o Chrome abre deslogado). É só uma cópia local (o perfil ao vivo não pode ser usado direto porque o Chrome trava ele enquanto está aberto), refeita a cada verificação, sem as pastas de cache. A cópia fica só no PC dele, está no `.gitignore` e nunca vai para o GitHub. **Antes de ligar o robô, entre no Mercado Livre no seu Chrome normal** — se não estiver logado lá, a cópia também não tem login. Se o perfil ou o "Local State" não for encontrado, o robô avisa no terminal e tenta mesmo assim, mas o site pode pedir login.
+**Login do Mercado Livre (fazer uma vez):** o site mostra uma tela de login para um Chrome limpo ("Olá! Para continuar, acesse sua conta..."), e com ela a busca volta vazia. Por isso o robô usa um perfil SÓ dele, `src/.chrome-profile-bot/`, onde você entra na conta do Mercado Livre **uma vez, na mão**:
+
+```bash
+npm run login-ml
+```
+
+1. Abre uma janela do Chrome com o site do Mercado Livre
+2. Clique em **"Já tenho conta"** e entre com seu login do Mercado Livre
+3. Quando aparecer seu nome no topo da página, **feche a janela do Chrome** (ou aperte Enter no terminal)
+4. Depois rode `npm run test-deals` para confirmar que a busca acha os produtos
+
+O login fica salvo nesse perfil e a raspagem reusa a sessão. O perfil é local, está no `.gitignore` e nunca vai para o GitHub. Pare o robô antes de rodar o `login-ml` — os dois usam o mesmo perfil e não podem abrir juntos. Se a conta sair do login algum dia, é só rodar o `login-ml` de novo.
+
+> Antes o robô copiava o perfil do seu Chrome normal, mas isso falhou várias vezes: o arquivo de cookies vinha sempre como FALTA na cópia e o Mercado Livre continuava pedindo login. Com o perfil próprio do robô, o login é feito direto nele.
 
 Se o site mostrar captcha ou bloquear a raspagem, o robô registra o erro no terminal e tenta de novo na próxima verificação (de hora em hora). Para testar só o buscador, sem WhatsApp:
 
@@ -70,14 +83,14 @@ npm run test-deals
 
 O teste liga o debug da raspagem (`DEBUG_SCRAPER=1`): mostra por busca quantos cartões foram encontrados e o detalhe dos 3 primeiros (preço, original, selo OFF, desconto calculado), além do total — isso diz se os seletores estão errados ou se não há desconto mesmo. O robô no WhatsApp não mostra essas linhas.
 
-**Se o Mercado Livre continuar pedindo login no teste:** rode uma vez com o Chrome visível, para ver se o perfil logado passa quando o navegador aparece na tela (o modo headless pode ser detectado como robô mesmo com os cookies copiados). Feche o Chrome normal antes, depois rode:
+**Se o Mercado Livre continuar pedindo login no teste:** primeiro confira se o login foi feito com `npm run login-ml` (veja acima). Se já foi e mesmo assim pedir login, rode uma vez com o Chrome visível, para ver se o perfil logado passa quando o navegador aparece na tela (o modo headless pode ser detectado como robô mesmo com o login salvo). Feche o Chrome normal antes, depois rode:
 
 ```bash
 set SCRAPER_HEADED=1
 npm run test-deals
 ```
 
-O teste também mostra, no início, qual Chrome está sendo usado, qual pasta de perfil, e se a cópia tem `Default/Cookies` (ou `Default/Network/Cookies`) e `Local State` — se algum deles estiver como `FALTA`, a cópia do perfil está incompleta e o login não funciona.
+O teste também mostra, no início, qual Chrome está sendo usado, qual pasta de perfil, e se o perfil do robô tem `Default/Cookies` (ou `Default/Network/Cookies`) — se estiver como `FALTA`, o login não foi salvo no perfil: rode `npm run login-ml` de novo.
 
 ## API do Mercado Livre e token (opcional)
 
@@ -111,8 +124,9 @@ Enquanto nenhum dos dois estiver configurado, o robô posta o link normal (sem c
 - `src/deals.js` — busca de ofertas (raspagem via Chrome por padrão, API com token opcional), link de afiliado, mensagem
 - `src/config.js` — grupo, frequência, desconto mínimo, buscas, afiliado
 - `src/test-deals.js` — testa o buscador sem WhatsApp (`npm run test-deals`)
+- `src/login-ml.js` — entra no Mercado Livre uma vez, na mão, no perfil do robô (`npm run login-ml`)
 - `src/posted.json` — anúncios já postados (não apagar, senão reposta tudo)
-- `src/.chrome-profile-copy/` — cópia do perfil do Chrome com o login do Mercado Livre, criada na hora (local, ignorada pelo git)
+- `src/.chrome-profile-bot/` — perfil do Chrome só do robô, com o login do Mercado Livre (local, ignorado pelo git)
 - `src/affiliate-links.json` — links curtos meli.la por produto (opcional)
 - `package.json` — dependências
 - `start-windows.bat` — atalho para ligar no Windows

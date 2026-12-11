@@ -1,5 +1,5 @@
 node_modules/
 src/.wwebjs_auth/
-src/.chrome-profile-copy/
+src/.chrome-profile-bot/
 .env
 src/posted.json

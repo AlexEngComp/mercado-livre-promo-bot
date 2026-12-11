@@ -8,10 +8,14 @@
 //
 // LOGIN: o Mercado Livre mostra uma tela de login para um Chrome
 // limpo ("Olá! Para continuar, acesse sua conta...") e a busca volta
-// vazia. Por isso o navegador da raspagem abre com uma CÓPIA do
-// perfil Default do Google Chrome do Alex (onde ele já está logado
-// no ML) — veja prepareChromeProfileCopy() abaixo. A cópia é local,
-// refeita a cada abertura, e está no .gitignore.
+// vazia. Por isso a raspagem abre com um perfil SÓ do robô
+// (src/.chrome-profile-bot), onde o Alex entra na conta dele UMA VEZ
+// com "npm run login-ml" (veja src/login-ml.js). A sessão fica salva
+// nesse perfil e a raspagem reusa ela. O perfil é local, está no
+// .gitignore e nunca vai para o GitHub. Isso substitui a cópia do
+// perfil do Chrome normal dele, que falhou várias vezes (o arquivo
+// de cookies vinha sempre como FALTA na cópia e o ML continuava
+// pedindo login).
 //
 // MODO OPCIONAL (com token): se ML_ACCESS_TOKEN estiver definido, usa
 // a API api.mercadolibre.com/sites/MLB/search com o token. A API sem
@@ -226,111 +230,6 @@ function extractItemsFromPage() {
   return items;
 }
 
-// ---------- perfil do Chrome com login do Mercado Livre ----------
-// O Mercado Livre mostra uma tela de login ("Olá! Para continuar,
-// acesse sua conta...") para um Chrome limpo/headless, e com ela
-// nenhum cartão de resultado aparece (0 cartões). A API também
-// devolve 403 sem token e a criação do app no site do ML falhava,
-// então a raspagem precisa rodar LOGADA.
-//
-// Solução: copiar o perfil Default do Google Chrome do Alex
-// (onde ele já está logado no Mercado Livre) para uma pasta local
-// do robô (src/.chrome-profile-copy) e abrir o Chrome da raspagem
-// com essa cópia como userDataDir.
-//
-// A cópia reproduz a estrutura de uma pasta "User Data" do Chrome:
-//   src/.chrome-profile-copy/Default/      <- perfil copiado
-//   src/.chrome-profile-copy/Local State   <- arquivo com a chave
-//                                             que descriptografa os cookies
-// Isso importa por dois motivos:
-//  1) userDataDir tem que ser a pasta "User Data", não o perfil em
-//     si: passar a pasta do perfil direto faz o Chrome criar um
-//     perfil Default novo e vazio dentro dela (ou seja, deslogado).
-//  2) desde o Chrome 127 os cookies são criptografados com uma
-//     chave guardada no arquivo "Local State" (app-bound encryption).
-//     Sem copiar esse arquivo, os cookies copiados não podem ser
-//     descriptografados e o Chrome abre deslogado — foi exatamente
-//     o que aconteceu na primeira versão da cópia (só Default/,
-//     sem "Local State": tela de login do ML continuou aparecendo).
-//
-// É uma CÓPIA, não o perfil ao vivo: usar o perfil ao vivo direto
-// quebraria por causa do travamento (lock) do Chrome enquanto o
-// Chrome normal dele está aberto. A cópia é refeita a cada abertura
-// do navegador da raspagem, então o login fica sempre atualizado.
-// Pastas de cache enormes (Cache, Code Cache, GPUCache) e arquivos
-// de trava (SingletonLock etc.) são pulados para a cópia ser rápida.
-// A cópia fica só no PC dele e está no .gitignore — nunca vai para
-// o GitHub. Os cookies do Chrome são criptografados para o usuário/
-// máquina dele, por isso a cópia só funciona no PC dele.
-//
-// Se a pasta do perfil (ou o "Local State") não existir, ou a cópia
-// falhar, o navegador abre sem perfil e registra um aviso — o ML
-// pode pedir login.
-const CHROME_PROFILE_COPY_DIR = path.join(__dirname, '.chrome-profile-copy');
-const PROFILE_SKIP_DIRS = new Set(['Cache', 'Code Cache', 'GPUCache']);
-const PROFILE_SKIP_FILES = new Set(['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'lock']);
-
-function copyDirSync(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-    try {
-      if (entry.isDirectory()) {
-        if (PROFILE_SKIP_DIRS.has(entry.name)) continue;
-        copyDirSync(srcPath, destPath);
-      } else if (entry.isFile()) {
-        if (PROFILE_SKIP_FILES.has(entry.name)) continue;
-        fs.copyFileSync(srcPath, destPath);
-      }
-    } catch {
-      // Arquivo travado pelo Chrome aberto (ex.: Cookies em uso):
-      // pula só esse arquivo e continua a cópia.
-    }
-  }
-}
-
-// Copia o perfil Default do Chrome + o arquivo "Local State" para
-// a pasta local do robô, reproduzindo a estrutura de uma pasta
-// "User Data" (cópia/Default + cópia/Local State), e devolve o
-// caminho da cópia (a ser usado como userDataDir), ou null se não
-// foi possível. Sem o "Local State", os cookies copiados não podem
-// ser descriptografados e o Chrome abre deslogado.
-function prepareChromeProfileCopy() {
-  if (process.platform !== 'win32') return null;
-  const home = process.env.USERPROFILE || '';
-  if (!home) return null;
-  const userData = path.join(home, 'AppData', 'Local', 'Google', 'Chrome', 'User Data');
-  const source = path.join(userData, 'Default');
-  const localState = path.join(userData, 'Local State');
-  if (!fs.existsSync(source)) {
-    console.warn(
-      '[ofertas] Perfil do Chrome não encontrado em ' + source +
-      ' — o Mercado Livre pode pedir login e a busca voltar vazia.' +
-      ' Entre no Mercado Livre no seu Chrome normal primeiro.'
-    );
-    return null;
-  }
-  if (!fs.existsSync(localState)) {
-    console.warn(
-      '[ofertas] Arquivo "Local State" do Chrome não encontrado em ' + localState +
-      ' — sem ele os cookies copiados não podem ser descriptografados' +
-      ' e o Mercado Livre pode pedir login.'
-    );
-    return null;
-  }
-  try {
-    fs.rmSync(CHROME_PROFILE_COPY_DIR, { recursive: true, force: true });
-    copyDirSync(source, path.join(CHROME_PROFILE_COPY_DIR, 'Default'));
-    fs.copyFileSync(localState, path.join(CHROME_PROFILE_COPY_DIR, 'Local State'));
-    return CHROME_PROFILE_COPY_DIR;
-  } catch (e) {
-    console.warn('[ofertas] Não consegui copiar o perfil do Chrome:', e.message,
-      '— a busca vai sem login e o Mercado Livre pode pedir login.');
-    return null;
-  }
-}
-
 // Descobre o Chrome instalado do Google, se existir.
 function resolveInstalledChromePath() {
   if (process.platform !== 'win32') return undefined;
@@ -418,32 +317,37 @@ async function scrapeQuery(query, limit, browser) {
   }
 }
 
+// Perfil SÓ do robô, com o login do Mercado Livre feito uma vez
+// com "npm run login-ml" (src/login-ml.js). A sessão fica salva
+// aqui e a raspagem reusa ela. É criado na hora, se não existir.
+// O perfil é local, está no .gitignore e nunca vai para o GitHub.
+const BOT_PROFILE_DIR = path.join(__dirname, '.chrome-profile-bot');
+
 async function launchScraperBrowser() {
-  // Chrome: o instalado do Google primeiro (combina com o perfil
-  // copiado), senão o Chrome 159 do cache do Puppeteer.
+  // Chrome: o instalado do Google primeiro, senão o Chrome 159 do
+  // cache do Puppeteer.
   const executablePath = resolveInstalledChromePath() || resolveChromeExecutablePath();
-  // Perfil com o login do Mercado Livre (cópia local, refeita a cada
-  // abertura). Sem ele, o ML mostra a tela de login e volta 0 cartões.
-  const userDataDir = prepareChromeProfileCopy();
+  // Perfil do robô com o login do Mercado Livre (veja login-ml.js).
+  // Sem login salvo nele, o ML mostra a tela de login e volta 0 cartões.
+  fs.mkdirSync(BOT_PROFILE_DIR, { recursive: true });
+  const userDataDir = BOT_PROFILE_DIR;
   // Modo com janela visível: SCRAPER_HEADED=1 abre o Chrome na tela
   // em vez de headless. Serve para testar uma vez se o ML deixa o
   // perfil logado passar quando o navegador é visível (o headless
-  // pode ser detectado como robô mesmo com os cookies copiados).
+  // pode ser detectado como robô mesmo com o login salvo).
   const headed = process.env.SCRAPER_HEADED === '1';
   // Debug (DEBUG_SCRAPER=1): o que o navegador vai usar de fato —
-  // diz se o Chrome certo foi achado e se a cópia do perfil está
-  // completa (sem Cookies / Local State, o login não funciona).
+  // diz se o Chrome certo foi achado e se o perfil do robô tem
+  // login salvo (sem Cookies, o ML pede login).
   if (debugEnabled()) {
-    const cookiesPath = userDataDir ? path.join(userDataDir, 'Default', 'Cookies') : null;
-    const networkCookiesPath = userDataDir ? path.join(userDataDir, 'Default', 'Network', 'Cookies') : null;
-    const localStatePath = userDataDir ? path.join(userDataDir, 'Local State') : null;
+    const cookiesPath = path.join(userDataDir, 'Default', 'Cookies');
+    const networkCookiesPath = path.join(userDataDir, 'Default', 'Network', 'Cookies');
     console.log(
       `[debug] navegador: headed=${headed}` +
       ` | chrome: ${executablePath || '(nenhum encontrado)'}` +
-      ` | userDataDir: ${userDataDir || '(sem perfil)'}` +
-      ` | Default/Cookies: ${cookiesPath ? (fs.existsSync(cookiesPath) ? 'existe' : 'FALTA') : '—'}` +
-      ` | Default/Network/Cookies: ${networkCookiesPath ? (fs.existsSync(networkCookiesPath) ? 'existe' : 'FALTA') : '—'}` +
-      ` | Local State: ${localStatePath ? (fs.existsSync(localStatePath) ? 'existe' : 'FALTA') : '—'}`
+      ` | userDataDir: ${userDataDir}` +
+      ` | Default/Cookies: ${fs.existsSync(cookiesPath) ? 'existe' : 'FALTA (rode npm run login-ml)'}` +
+      ` | Default/Network/Cookies: ${fs.existsSync(networkCookiesPath) ? 'existe' : 'FALTA (rode npm run login-ml)'}`
     );
   }
   return puppeteer.launch({
@@ -568,9 +472,9 @@ module.exports = {
   scrapeQuery,
   extractItemsFromPage,
   launchScraperBrowser,
-  prepareChromeProfileCopy,
   resolveInstalledChromePath,
-  copyDirSync,
+  resolveChromeExecutablePath,
+  BOT_PROFILE_DIR,
   idFromPermalink,
   parseBRL,
   applyAffiliateLink,
