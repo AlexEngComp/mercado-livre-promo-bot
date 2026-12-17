@@ -7,5 +7,7 @@ REM acha o Chrome e falha com "Could not find Chrome".
 set PUPPETEER_EXECUTABLE_PATH=%USERPROFILE%\.cache\puppeteer\chrome\win64-159.0.8154.59\chrome-win64\chrome.exe
 echo Iniciando o robô de promoções O Melhor Preço...
 echo Se for a primeira vez, escaneie o QR Code com o seu WhatsApp.
+REM Janela visivel: no modo escondido o Mercado Livre pede etapa de seguranca.
+set SCRAPER_HEADED=1
 npm start
 pause

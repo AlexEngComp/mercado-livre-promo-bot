@@ -353,11 +353,21 @@ async function scrapeQuery(query, limit, browser) {
     }
     for (const item of raw) {
       if (deals.length >= limit) break;
+      // Pula anúncio patrocinado: link click1.mercadolivre.com.br
+      // gigante de rastreio, não serve para postar no grupo.
+      if (/click\d*\.mercadolivre\.com\.br/i.test(item.permalink || '')) continue;
       const id = idFromPermalink(item.permalink);
       const price = parseBRL(item.priceText);
-      const originalPrice = parseBRL(item.originalText);
+      let originalPrice = parseBRL(item.originalText);
+      // Preço original absurdo (ex.: de R$ 9.990 por R$ 48, -100%):
+      // é isca do anúncio. Ignora o original e o selo nesses casos.
+      let badgePct = item.badgePct;
+      if (originalPrice && price && originalPrice > price * 3) {
+        originalPrice = null;
+        badgePct = null;
+      }
       if (!id || !item.title || !price) continue;
-      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink, badgePct: item.badgePct });
+      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink.split('?')[0], badgePct });
       deals.push(deal);
       if (debugTotals) {
         debugTotals.valid += 1;
