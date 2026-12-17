@@ -9,7 +9,7 @@ module.exports = {
 
   // Canal separado só de cosméticos (Alex, 17/12/2026). O nome
   // tem que bater com o canal criado no WhatsApp.
-  cosmeticsChannelName: 'O Melhor Preço Cosméticos',
+  cosmeticsChannelName: 'O Melhor Preço de Cosméticos',
   cosmeticsQueries: ['cosméticos', 'perfume', 'maquiagem', 'skincare', 'shampoo', 'protetor solar', 'hidratante corporal', 'batom'],
 
   // Verificar promoções a cada 60 minutos.
