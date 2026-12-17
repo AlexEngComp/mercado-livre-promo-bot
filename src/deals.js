@@ -304,12 +304,25 @@ function resolveInstalledChromePath() {
   return undefined;
 }
 
+// PC do Alex travou em 17/12/2026 com os dois robôs + Chrome visível.
+// Bloquear imagem/vídeo/fonte deixa cada página bem mais leve sem
+// mudar o que a raspagem lê (título, preço e link são texto).
+async function lightenPage(page) {
+  await page.setRequestInterception(true).catch(() => null);
+  page.on('request', (req) => {
+    const type = req.resourceType();
+    if (type === 'image' || type === 'media' || type === 'font') req.abort().catch(() => null);
+    else req.continue().catch(() => null);
+  });
+}
+
 // Raspa uma busca com o navegador já aberto (reaproveitado entre queries).
 async function scrapeQuery(query, limit, browser) {
   const page = await browser.newPage();
   try {
+    await lightenPage(page);
     await page.setUserAgent(USER_AGENT);
-    await page.setViewport({ width: 1280, height: 900 });
+    await page.setViewport({ width: 1024, height: 768 });
     const url = `${SEARCH_BASE}${encodeURIComponent(query)}`;
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page
@@ -440,6 +453,7 @@ async function launchScraperBrowser() {
     ...(userDataDir ? { userDataDir } : {}),
     args: [
       '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
+      '--disable-gpu', '--disable-extensions', '--mute-audio',
       ...(profileDirArg ? [`--profile-directory=${profileDirArg}`] : []),
     ],
   });
@@ -473,6 +487,7 @@ function resolveChromeExecutablePath() {
 async function generateAffiliateLink(browser, deal) {
   const page = await browser.newPage();
   try {
+    await lightenPage(page);
     await page.setUserAgent(USER_AGENT);
     await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await new Promise((r) => setTimeout(r, 2500));
@@ -520,7 +535,7 @@ async function ensureAffiliateLinks(browser, config, deals) {
     } else {
       console.log(`[afiliado] ⚠️ Não consegui gerar link para ${deal.title.slice(0, 50)}; vai com link normal.`);
     }
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 3000));
   }
   if (changed) fs.writeFileSync(file, JSON.stringify(links, null, 2), 'utf8');
 }
@@ -553,11 +568,12 @@ async function fetchDeals(config, token) {
         // Pausa entre buscas para não parecer robô apressado.
         await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 3000));
       }
-      // Gera link de afiliado das melhores ofertas (top 10) que
-      // ainda não têm, usando a barra de Afiliados logada.
+      // Gera link de afiliado SÓ das ofertas que vão postar
+      // (maxPerCheck), não do dobro: cada link abre uma página
+      // inteira do produto e o PC do Alex travou em 17/12/2026.
       const top = [...all]
         .sort((a, b) => b.discountPct - a.discountPct || a.price - b.price)
-        .slice(0, Math.max(config.maxPerCheck * 2, 10));
+        .slice(0, config.maxPerCheck);
       if (top.length) await ensureAffiliateLinks(browser, config, top);
     } finally {
       if (browser) await browser.close().catch(() => null);

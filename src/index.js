@@ -36,7 +36,7 @@ const client = new Client({
   authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '.wwebjs_auth') }),
   puppeteer: {
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--mute-audio'],
     // Se o Chrome baixado for outra versão, aponte para ele:
     // set PUPPETEER_EXECUTABLE_PATH=C:\Users\alex_\.cache\puppeteer\chrome\win64-159.0.8154.59\chrome-win64\chrome.exe
     ...(process.env.PUPPETEER_EXECUTABLE_PATH
@@ -72,7 +72,15 @@ async function findGroup() {
   return groupChat;
 }
 
+let checking = false;
 async function checkAndPost() {
+  // Nunca duas verificações ao mesmo tempo: se uma demorar, a
+  // próxima hora pula em vez de abrir outro Chrome por cima.
+  if (checking) { console.log('[ofertas] Verificação anterior ainda rodando; pulando esta.'); return; }
+  checking = true;
+  try { await checkAndPostInner(); } finally { checking = false; }
+}
+async function checkAndPostInner() {
   if (!groupChat) {
     console.log('[ofertas] Pulando verificação: grupo não encontrado.');
     return;
