@@ -145,12 +145,19 @@ async function fetchQueryCatalog(query, limit, token) {
     token
   );
   const products = (search && search.results) || [];
+  if (debugEnabled()) {
+    console.log(`[debug] catálogo "${query}": ${products.length} produto(s) na busca`);
+    products.slice(0, 3).forEach((p) => console.log(`[debug]   - ${p.id} | ${p.name}`));
+  }
   const deals = [];
   for (const p of products) {
     try {
       const detail = await apiGet(`https://api.mercadolibre.com/products/${p.id}`, token);
       const winner = detail.buy_box_winner || {};
       const price = Number(winner.price);
+      if (debugEnabled()) {
+        console.log(`[debug]   detalhe ${p.id}: buy_box_winner=${JSON.stringify(winner).slice(0, 200)}`);
+      }
       if (!detail.id || !detail.name || !Number.isFinite(price) || price <= 0) continue;
       deals.push(toDeal({
         id: (winner.item_id || detail.id),
