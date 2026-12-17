@@ -380,10 +380,23 @@ async function launchScraperBrowser() {
   // Chrome: o instalado do Google primeiro, senão o Chrome 159 do
   // cache do Puppeteer.
   const executablePath = resolveInstalledChromePath() || resolveChromeExecutablePath();
-  // Perfil do robô com o login do Mercado Livre (veja login-ml.js).
-  // Sem login salvo nele, o ML mostra a tela de login e volta 0 cartões.
-  fs.mkdirSync(BOT_PROFILE_DIR, { recursive: true });
-  const userDataDir = BOT_PROFILE_DIR;
+  // ML_USE_REAL_PROFILE=1: usa o perfil REAL do Chrome do Alex
+  // (onde ele já está logado no Mercado Livre), em vez do perfil
+  // do robô. Motivo: o login no perfil do robô cai no limite de
+  // tentativas do ML (11/12 e de novo em 17/12/2026), mesmo dias
+  // depois — o ML desconfia do perfil novo/automatizado.
+  // ATENÇÃO: o Chrome normal precisa estar FECHADO para o robô
+  // abrir o perfil (senão dá erro de perfil em uso).
+  const useRealProfile = process.env.ML_USE_REAL_PROFILE === '1' && process.platform === 'win32';
+  let userDataDir = BOT_PROFILE_DIR;
+  let profileDirArg = null;
+  if (useRealProfile) {
+    const localAppData = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local');
+    userDataDir = path.join(localAppData, 'Google', 'Chrome', 'User Data');
+    profileDirArg = process.env.ML_CHROME_PROFILE || 'Default';
+  } else {
+    fs.mkdirSync(BOT_PROFILE_DIR, { recursive: true });
+  }
   // Modo com janela visível: SCRAPER_HEADED=1 abre o Chrome na tela
   // em vez de headless. Serve para testar uma vez se o ML deixa o
   // perfil logado passar quando o navegador é visível (o headless
@@ -407,7 +420,10 @@ async function launchScraperBrowser() {
     headless: !headed,
     ...(executablePath ? { executablePath } : {}),
     ...(userDataDir ? { userDataDir } : {}),
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+    args: [
+      '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
+      ...(profileDirArg ? [`--profile-directory=${profileDirArg}`] : []),
+    ],
   });
 }
 
