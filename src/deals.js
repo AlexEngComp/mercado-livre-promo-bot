@@ -71,9 +71,12 @@ function applyAffiliateLink(deal, config, affiliateLinks) {
 // ---------- util: preço / desconto ----------
 function parseBRL(text) {
   if (!text) return null;
-  const digits = String(text).replace(/[^\d]/g, '');
-  if (!digits) return null;
-  const n = Number(digits);
+  // "28,10" (com centavos) ou "1.999" / "80" (só reais).
+  const clean = String(text).replace(/[^\d.,]/g, '');
+  if (!clean) return null;
+  const n = clean.includes(',')
+    ? Number(clean.replace(/\./g, '').replace(',', '.'))
+    : Number(clean.replace(/\./g, ''));
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -245,7 +248,12 @@ function extractItemsFromPage() {
     // está dentro de <s> nem da segunda linha (senão pegamos o preço
     // original riscado como atual). Ignora também parcelas ("12x R$").
     const currentPriceEl = card.querySelector('.poly-price__current .andes-money-amount__fraction');
-    if (currentPriceEl) priceText = currentPriceEl.textContent;
+    if (currentPriceEl) {
+      priceText = currentPriceEl.textContent;
+      // Centavos: sem eles, R$ 28,10 vira R$ 28 na mensagem.
+      const centsEl = card.querySelector('.poly-price__current .andes-money-amount__cents');
+      if (centsEl) priceText += ',' + centsEl.textContent.trim().padStart(2, '0');
+    }
     const fracs = card.querySelectorAll('.andes-money-amount__fraction');
     for (const f of fracs) {
       if (priceText) break;
