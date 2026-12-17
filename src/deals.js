@@ -497,24 +497,35 @@ async function generateAffiliateLink(browser, deal) {
     await page.setUserAgent(USER_AGENT);
     await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await new Promise((r) => setTimeout(r, 2500));
-    const clicked = await page.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button, a'));
-      // Botão Compartilhar da barra de Afiliados (topo da página).
-      const btn = btns.find((b) => (b.textContent || '').trim() === 'Compartilhar');
-      if (!btn) return false;
-      btn.click();
-      return true;
+    // Há dois "Compartilhar" na página: o da barra de Afiliados
+    // (topo, gera meli.la) e o do produto. Tenta cada um até o
+    // modal com meli.la aparecer.
+    const count = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll('button, a'))
+        .filter((b) => (b.textContent || '').trim() === 'Compartilhar').length;
     });
-    if (!clicked) return null;
-    // Modal "Gerar link / ID de produto" com o meli.la num input.
-    await page.waitForFunction(
-      () => Array.from(document.querySelectorAll('input')).some((i) => /meli\.la\//.test(i.value || '')),
-      { timeout: 15000 }
-    ).catch(() => null);
-    const link = await page.evaluate(() => {
-      const input = Array.from(document.querySelectorAll('input')).find((i) => /meli\.la\//.test(i.value || ''));
-      return input ? input.value.trim() : null;
-    });
+    let link = null;
+    for (let i = 0; i < count && !link; i++) {
+      await page.evaluate((idx) => {
+        const btns = Array.from(document.querySelectorAll('button, a'))
+          .filter((b) => (b.textContent || '').trim() === 'Compartilhar');
+        if (btns[idx]) btns[idx].click();
+      }, i);
+      await page.waitForFunction(
+        () => Array.from(document.querySelectorAll('input')).some((el) => /meli\.la\//.test(el.value || '')),
+        { timeout: 6000 }
+      ).catch(() => null);
+      link = await page.evaluate(() => {
+        const input = Array.from(document.querySelectorAll('input')).find((el) => /meli\.la\//.test(el.value || ''));
+        return input ? input.value.trim() : null;
+      });
+      if (!link) {
+        // Fecha o modal errado (Esc) e tenta o próximo botão.
+        await page.keyboard.press('Escape').catch(() => null);
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    }
+    if (debugEnabled()) console.log(`[debug] afiliado ${deal.id}: ${count} botão(ões) Compartilhar, link=${link || 'nenhum'}`);
     return link;
   } catch (e) {
     console.error(`[afiliado] gerar link de ${deal.id} falhou:`, e.message);
@@ -553,9 +564,15 @@ async function ensureAffiliateLinks(browser, config, deals) {
 async function fetchDeals(config, token) {
   const all = [];
   const seen = new Set();
+  const seenTitles = new Set();
   const keep = (d) => {
     if (seen.has(d.id)) return;
+    // Mesmo produto de vendedores diferentes (título igual) só
+    // entra uma vez, para não repetir no grupo.
+    const titleKey = (d.title || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (seenTitles.has(titleKey)) return;
     seen.add(d.id);
+    seenTitles.add(titleKey);
     if (d.discountPct >= config.minDiscountPercent) all.push(d);
   };
 
