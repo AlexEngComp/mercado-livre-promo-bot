@@ -502,6 +502,8 @@ async function generateAffiliateLink(browser, deal) {
     await page.setViewport({ width: 1280, height: 900 });
     await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await new Promise((r) => setTimeout(r, 4000));
+    await page.evaluate(() => window.scrollTo(0, 0)).catch(() => null);
+    await new Promise((r) => setTimeout(r, 1000));
     // Há dois "Compartilhar" na página: o da barra de Afiliados
     // (topo, gera meli.la) e o do produto. Tenta cada um até o
     // modal com meli.la aparecer.
@@ -517,12 +519,16 @@ async function generateAffiliateLink(browser, deal) {
         if (btns[idx]) btns[idx].click();
       }, i);
       await page.waitForFunction(
-        () => Array.from(document.querySelectorAll('input')).some((el) => /meli\.la\//.test(el.value || '')),
-        { timeout: 6000 }
+        () => /meli\.la\/[A-Za-z0-9]+/.test(document.body.innerText || ''),
+        { timeout: 8000 }
       ).catch(() => null);
       link = await page.evaluate(() => {
         const input = Array.from(document.querySelectorAll('input')).find((el) => /meli\.la\//.test(el.value || ''));
-        return input ? input.value.trim() : null;
+        if (input) return input.value.trim();
+        // Reserva: procura o meli.la no texto visível do modal
+        // "Gerar link / ID de produto" (campo Link do produto).
+        const m = (document.body.innerText || '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
+        return m ? m[0] : null;
       });
       if (!link) {
         // Fecha o modal errado (Esc) e tenta o próximo botão.
