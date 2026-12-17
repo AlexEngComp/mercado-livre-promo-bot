@@ -495,144 +495,105 @@ function resolveChromeExecutablePath() {
 // Devolve o link ou null se a barra/modal não aparecer.
 async function generateAffiliateLink(browser, deal) {
   const page = await browser.newPage();
+  // Reserva: se o modal viver onde o DOM nao alcanca (shadow
+  // fechado/iframe de outra origem), a resposta de rede que o
+  // clique dispara ainda traz o meli.la no corpo.
+  let networkLink = null;
+  const onResponse = async (res) => {
+    if (networkLink) return;
+    try {
+      const type = (res.headers()['content-type'] || '');
+      if (!/json|text/.test(type)) return;
+      const body = await res.text();
+      const m = body.match(/https:\\?\/\\?\/meli\.la\/[A-Za-z0-9]+/);
+      if (m) networkLink = m[0].replace(/\\\//g, '/');
+    } catch {}
+  };
   try {
-    // Sem lightenPage aqui: bloquear recursos pode impedir a
-    // barra de Afiliados de carregar.
     await page.setUserAgent(USER_AGENT);
     await page.setViewport({ width: 1280, height: 900 });
     await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await new Promise((r) => setTimeout(r, 4000));
     await page.evaluate(() => window.scrollTo(0, 0)).catch(() => null);
     await new Promise((r) => setTimeout(r, 1000));
-    // Há dois "Compartilhar" na página: o da barra de Afiliados
-    // (topo, gera meli.la) e o do produto. Tenta cada um até o
-    // modal com meli.la aparecer.
-    const count = await page.evaluate(() => {
+
+    // SO o Compartilhar azul da barra de Afiliados, no topo da
+    // pagina (topo < 80). O do produto (topo ~217) abre a
+    // janelinha errada, e clicar nos elementos aninhados do
+    // mesmo botao abre e fecha o modal repetidas vezes -- foi
+    // o que os prints do terminal mostraram (8 cliques).
+    const rect = await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button, a, div, span'))
-        .filter((b) => (b.textContent || '').trim() === 'Compartilhar' && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().width < 220);
-      window.__compartilharTops = btns.map((b) => Math.round(b.getBoundingClientRect().top));
-      return btns.length;
+        .filter((b) => (b.textContent || '').trim() === 'Compartilhar')
+        .map((b) => b.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.width < 220 && r.top >= 0 && r.top < 80 && r.height > 0)
+        .sort((a, b) => a.width - b.width);
+      const r = btns[0];
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, top: Math.round(r.top) } : null;
     });
+    if (!rect) {
+      console.log(`[afiliado] ${deal.id}: botao Compartilhar da barra de Afiliados nao achado no topo.`);
+      return null;
+    }
+    page.on('response', onResponse);
+    console.log(`[afiliado] clicando 1x no Compartilhar do topo (topo=${rect.top})`);
+    await page.mouse.click(rect.x, rect.y).catch(() => null);
+
+    // Procura o meli.la por ate 12s, em todos os quadros, em
+    // inputs/textareas (inclusive shadow DOM aberto) e no texto.
+    const scanFrame = (frame) => frame.evaluate(() => {
+      const found = [];
+      const walk = (root) => {
+        root.querySelectorAll('input, textarea').forEach((el) => {
+          if (el.value) found.push(el.value);
+        });
+        root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); });
+      };
+      walk(document);
+      if (document.body) found.push(document.body.innerText || '');
+      for (const text of found) {
+        const m = text.match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
+        if (m) return m[0];
+      }
+      return null;
+    }).catch(() => null);
+
     let link = null;
-    for (let i = 0; i < count && !link; i++) {
-      // Clique de mouse de verdade nas coordenadas do botão
-      // (o clique via script pode não abrir o modal de afiliado).
-      const rect = await page.evaluate((idx) => {
-        const btns = Array.from(document.querySelectorAll('button, a, div, span'))
-          .filter((b) => (b.textContent || '').trim() === 'Compartilhar' && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().width < 220)
-          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-          // Remove duplicados aninhados (div+span do mesmo botão),
-          // senão clica várias vezes e fecha a janelinha.
-          .filter((b, idx, arr) => idx === 0 || Math.abs(b.getBoundingClientRect().top - arr[idx - 1].getBoundingClientRect().top) > 5);
-        const b = btns[idx];
-        if (!b) return null;
-        b.scrollIntoView({ block: 'center' });
-        const r = b.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: Math.round(r.top) };
-      }, i);
-      console.log(`[afiliado] clicando Compartilhar ${i + 1}/${count} (topo=${rect ? rect.top : '?'})`);
-      if (rect) await page.mouse.click(rect.x, rect.y).catch(() => null);
-      await page.waitForFunction(
-        () => /meli\.la\/[A-Za-z0-9]+/.test(document.body.innerText || ''),
-        { timeout: 8000 }
-      ).catch(() => null);
-      link = await page.evaluate(() => {
-        // Procura inputs inclusive dentro de shadow DOM, onde a
-        // barra/modal de Afiliados pode viver.
-        const inputs = [];
+    for (let waited = 0; waited < 12000 && !link; waited += 600) {
+      await new Promise((r) => setTimeout(r, 600));
+      for (const frame of page.frames()) {
+        link = await scanFrame(frame);
+        if (link) break;
+      }
+      // Rede so como reserva depois de 6s sem achar no DOM,
+      // para nao pegar meli.la de outro produto da pagina.
+      if (!link && waited >= 6000 && networkLink) link = networkLink;
+    }
+    if (!link && networkLink) link = networkLink;
+
+    console.log(`[afiliado] ${deal.id}: link=${link || 'nenhum'}`);
+    if (!link) {
+      const dbg = await page.evaluate(() => {
+        const values = [];
         const walk = (root) => {
-          root.querySelectorAll('input').forEach((el) => inputs.push(el));
+          root.querySelectorAll('input, textarea').forEach((el) => values.push((el.value || '').slice(0, 50)));
           root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); });
         };
         walk(document);
-        const input = inputs.find((el) => /meli\.la\//.test(el.value || ''));
-        window.__inputsDebug = inputs.map((el) => (el.value || '').slice(0, 50));
-        if (input) return input.value.trim();
-        const m = (document.body.innerText || '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
-        return m ? m[0] : null;
-      });
-      if (!link) {
-        // O modal pode viver num iframe: procura em todos.
-        for (const frame of page.frames()) {
-          try {
-            const found = await frame.evaluate(() => {
-              const input = Array.from(document.querySelectorAll('input')).find((el) => /meli\.la\//.test(el.value || ''));
-              if (input) return input.value.trim();
-              const m = (document.body ? document.body.innerText || '' : '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
-              return m ? m[0] : null;
-            });
-            if (found) { link = found; break; }
-          } catch {}
-        }
-      }
-      if (!link) {
-        // A janelinha abre, mas o campo não é lido: clica no
-        // botão Copiar dela e lê a área de transferência.
-        try {
-          const ctx = browser.defaultBrowserContext();
-          await ctx.overridePermissions(new URL(deal.permalink).origin, ['clipboard-read', 'clipboard-write']);
-        } catch {}
-        const copied = await page.evaluate(() => {
-          // Botão de copiar é só um ícone ao lado do campo
-          // "Link do produto": acha o campo com meli.la e clica
-          // no botão vizinho dele.
-          const inputs = Array.from(document.querySelectorAll('input'));
-          const field = inputs.find((el) => /meli\.la\//.test(el.value || ''));
-          if (field) {
-            const box = field.closest('div');
-            const btn = box ? box.querySelector('button') : null;
-            if (btn) { btn.click(); return true; }
-          }
-          const btns = Array.from(document.querySelectorAll('button, a'));
-          const btn = btns.find((b) => /copiar/i.test((b.textContent || '').trim()));
-          if (!btn) return false;
-          btn.click();
-          return true;
-        }).catch(() => false);
-        if (copied) {
-          await new Promise((r) => setTimeout(r, 1000));
-          const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => '')).catch(() => '');
-          const m = (clip || '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
-          if (m) link = m[0];
-          console.log(`[afiliado] botão Copiar clicado, área de transferência: ${clip ? clip.slice(0, 60) : '(vazia)'}`);
-        }
-        if (!link) {
-          // Reserva: seleciona o texto do campo Link do produto
-          // e copia com Ctrl+C, como o Alex sugeriu.
-          const selected = await page.evaluate(() => {
-            const field = Array.from(document.querySelectorAll('input'))
-              .find((el) => /meli\.la\//.test(el.value || ''));
-            if (!field) return null;
-            field.focus();
-            field.select();
-            return field.value.trim();
-          }).catch(() => null);
-          if (selected) {
-            await page.keyboard.down('Control').catch(() => null);
-            await page.keyboard.press('KeyC').catch(() => null);
-            await page.keyboard.up('Control').catch(() => null);
-            const m = selected.match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
-            if (m) link = m[0];
-          }
-        }
-      }
-      if (!link) {
-        // Fecha o modal errado (Esc) e tenta o próximo botão.
-        await page.keyboard.press('Escape').catch(() => null);
-        await new Promise((r) => setTimeout(r, 800));
-      }
-    }
-    console.log(`[afiliado] ${deal.id}: ${count} botão(ões) Compartilhar na página, link=${link || 'nenhum'}`);
-    if (!link) {
-      const dbg = await page.evaluate(() => window.__inputsDebug || []).catch(() => []);
-      console.log(`[afiliado] campos achados na página: ${JSON.stringify(dbg)}`);
-      console.log(`[afiliado] quadros da página: ${page.frames().map((f) => f.url().slice(0, 80)).join(' | ')}`);
+        return {
+          modal: /Gerar link/.test(document.body ? document.body.innerText || '' : ''),
+          campos: values,
+        };
+      }).catch(() => null);
+      console.log(`[afiliado] diagnostico: ${JSON.stringify(dbg)}`);
+      console.log(`[afiliado] quadros da pagina: ${page.frames().map((f) => f.url().slice(0, 80)).join(' | ')}`);
     }
     return link;
   } catch (e) {
     console.error(`[afiliado] gerar link de ${deal.id} falhou:`, e.message);
     return null;
   } finally {
+    page.off('response', onResponse);
     await page.close().catch(() => null);
   }
 }
