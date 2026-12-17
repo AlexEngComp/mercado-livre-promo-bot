@@ -222,7 +222,7 @@ function extractItemsFromPage() {
     ' li.poly-card, div.poly-card'
   );
   cards.forEach((card) => {
-    const linkEl = card.querySelector('a.ui-search-link, a.ui-search-item__group__element, a.poly-component__title');
+    const linkEl = card.querySelector('a.ui-search-link, a.ui-search-item__group__element, a.poly-component__title, a[href*="/p/MLB"], a[href*="produto.mercadolivre"], a[href*="mercadolivre.com.br/"]');
     const permalink = linkEl ? linkEl.href : null;
     if (!permalink) return;
     // Um cartão poly pode estar aninhado dentro de um
@@ -323,11 +323,17 @@ async function scrapeQuery(query, limit, browser) {
     await lightenPage(page);
     await page.setUserAgent(USER_AGENT);
     await page.setViewport({ width: 1024, height: 768 });
-    const url = `${SEARCH_BASE}${encodeURIComponent(query)}`;
+    const url = query.startsWith('http') ? query : `${SEARCH_BASE}${encodeURIComponent(query)}`;
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page
       .waitForSelector('li.ui-search-layout__item, div.ui-search-result, li.poly-card, div.poly-card', { timeout: 20000 })
       .catch(() => null);
+    // Rola a página para carregar mais produtos (página de ofertas
+    // carrega aos poucos conforme desce).
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => window.scrollBy(0, window.innerHeight * 2)).catch(() => null);
+      await new Promise((r) => setTimeout(r, 1200));
+    }
     // Deixa a lista terminar de carregar.
     await new Promise((r) => setTimeout(r, 2000));
     // Dispensa o banner de cookies, se aparecer ("Aceitar cookies" /
@@ -558,15 +564,28 @@ async function fetchDeals(config, token) {
     if (debugEnabled()) debugTotals = { cards: 0, valid: 0, withDiscount: 0 };
     try {
       browser = await launchScraperBrowser();
-      for (const q of config.queries) {
-        try {
-          const deals = await scrapeQuery(q, config.resultsPerQuery, browser);
-          deals.forEach(keep);
-        } catch (e) {
-          console.error(`[ofertas] raspagem "${q}" falhou:`, e.message);
+      // Fonte principal: página de OFERTAS do Mercado Livre, todos
+      // os produtos em promoção (pedido do Alex, 17/12/2026), não
+      // só as categorias das buscas. Se ela voltar vazia, cai para
+      // as buscas por categoria do config.
+      try {
+        const offers = await scrapeQuery('https://www.mercadolivre.com.br/ofertas', 60, browser);
+        offers.forEach(keep);
+        console.log(`[ofertas] Página de ofertas: ${offers.length} produto(s) em promoção.`);
+      } catch (e) {
+        console.error('[ofertas] página de ofertas falhou:', e.message);
+      }
+      if (!all.length) {
+        for (const q of config.queries) {
+          try {
+            const deals = await scrapeQuery(q, config.resultsPerQuery, browser);
+            deals.forEach(keep);
+          } catch (e) {
+            console.error(`[ofertas] raspagem "${q}" falhou:`, e.message);
+          }
+          // Pausa entre buscas para não parecer robô apressado.
+          await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 3000));
         }
-        // Pausa entre buscas para não parecer robô apressado.
-        await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 3000));
       }
       // Gera link de afiliado SÓ das ofertas que vão postar
       // (maxPerCheck), não do dobro: cada link abre uma página
