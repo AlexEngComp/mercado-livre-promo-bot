@@ -466,6 +466,65 @@ function resolveChromeExecutablePath() {
   return fs.existsSync(fallback) ? fallback : undefined;
 }
 
+// Gera o link de afiliado meli.la de um produto usando a barra de
+// Afiliados da própria página (botão Compartilhar), no Chrome
+// logado do robô. É o mesmo clique que o Alex faz na mão.
+// Devolve o link ou null se a barra/modal não aparecer.
+async function generateAffiliateLink(browser, deal) {
+  const page = await browser.newPage();
+  try {
+    await page.setUserAgent(USER_AGENT);
+    await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 2500));
+    const clicked = await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button, a'));
+      // Botão Compartilhar da barra de Afiliados (topo da página).
+      const btn = btns.find((b) => (b.textContent || '').trim() === 'Compartilhar');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    });
+    if (!clicked) return null;
+    // Modal "Gerar link / ID de produto" com o meli.la num input.
+    await page.waitForFunction(
+      () => Array.from(document.querySelectorAll('input')).some((i) => /meli\.la\//.test(i.value || '')),
+      { timeout: 15000 }
+    ).catch(() => null);
+    const link = await page.evaluate(() => {
+      const input = Array.from(document.querySelectorAll('input')).find((i) => /meli\.la\//.test(i.value || ''));
+      return input ? input.value.trim() : null;
+    });
+    return link;
+  } catch (e) {
+    console.error(`[afiliado] gerar link de ${deal.id} falhou:`, e.message);
+    return null;
+  } finally {
+    await page.close().catch(() => null);
+  }
+}
+
+// Para as melhores ofertas sem link de afiliado, gera o meli.la
+// automaticamente e salva no cache (affiliate-links.json), para
+// não gerar de novo na próxima hora.
+async function ensureAffiliateLinks(browser, config, deals) {
+  const file = path.join(__dirname, config.affiliateLinksFile || 'affiliate-links.json');
+  const links = loadAffiliateLinks(config);
+  let changed = false;
+  for (const deal of deals) {
+    if (links[deal.id]) continue;
+    const link = await generateAffiliateLink(browser, deal);
+    if (link) {
+      links[deal.id] = link;
+      changed = true;
+      console.log(`[afiliado] ✅ Link gerado para ${deal.title.slice(0, 50)}: ${link}`);
+    } else {
+      console.log(`[afiliado] ⚠️ Não consegui gerar link para ${deal.title.slice(0, 50)}; vai com link normal.`);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  if (changed) fs.writeFileSync(file, JSON.stringify(links, null, 2), 'utf8');
+}
+
 // ---------- fetchDeals ----------
 // Com token (ML_ACCESS_TOKEN): API. Sem token: raspagem via Chrome.
 // Filtra desconto mínimo, ordena por desconto (maior primeiro) e
@@ -494,6 +553,12 @@ async function fetchDeals(config, token) {
         // Pausa entre buscas para não parecer robô apressado.
         await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 3000));
       }
+      // Gera link de afiliado das melhores ofertas (top 10) que
+      // ainda não têm, usando a barra de Afiliados logada.
+      const top = [...all]
+        .sort((a, b) => b.discountPct - a.discountPct || a.price - b.price)
+        .slice(0, Math.max(config.maxPerCheck * 2, 10));
+      if (top.length) await ensureAffiliateLinks(browser, config, top);
     } finally {
       if (browser) await browser.close().catch(() => null);
     }
