@@ -515,15 +515,20 @@ async function generateAffiliateLink(browser, deal) {
     });
     let link = null;
     for (let i = 0; i < count && !link; i++) {
-      await page.evaluate((idx) => {
-        // Ordena de cima para baixo: o Compartilhar da barra de
-        // Afiliados fica no topo; o do produto abre o modal de
-        // redes sociais (WhatsApp/Facebook/X), que não serve.
+      // Clique de mouse de verdade nas coordenadas do botão
+      // (o clique via script pode não abrir o modal de afiliado).
+      const rect = await page.evaluate((idx) => {
         const btns = Array.from(document.querySelectorAll('button, a'))
           .filter((b) => (b.textContent || '').trim() === 'Compartilhar')
           .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-        if (btns[idx]) btns[idx].click();
+        const b = btns[idx];
+        if (!b) return null;
+        b.scrollIntoView({ block: 'center' });
+        const r = b.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: Math.round(r.top) };
       }, i);
+      console.log(`[afiliado] clicando Compartilhar ${i + 1}/${count} (topo=${rect ? rect.top : '?'})`);
+      if (rect) await page.mouse.click(rect.x, rect.y).catch(() => null);
       await page.waitForFunction(
         () => /meli\.la\/[A-Za-z0-9]+/.test(document.body.innerText || ''),
         { timeout: 8000 }
