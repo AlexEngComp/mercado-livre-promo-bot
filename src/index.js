@@ -135,7 +135,7 @@ async function checkAndPostInner() {
       // Posta com a foto do produto e a oferta na legenda.
       // Se a foto falhar, posta só o texto.
       let sent = false;
-      const targets = [groupChat, channelChat].filter(Boolean);
+      const targets = [channelChat].filter(Boolean); // só canais, a pedido do Alex (17/12/2026)
       for (const target of targets) {
         let ok = false;
         if (deal.image && /^https?:\/\//.test(deal.image)) {
