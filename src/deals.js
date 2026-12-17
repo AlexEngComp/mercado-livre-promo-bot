@@ -747,10 +747,7 @@ function formatDeal(deal, link) {
     '',
     `🔗 ${link.url}`,
   ];
-  // Sem link de afiliado: nenhum aviso na mensagem do grupo (o
-  // aviso interno fica só no terminal do robô). Com afiliado,
-  // marca como publicidade, como pede a regra de divulgação.
-  if (link.affiliated) lines.push('', '#publicidade');
+  // Sem #publicidade na mensagem, a pedido do Alex (17/12/2026).
   return lines.join('\n');
 }
 
