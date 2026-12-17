@@ -520,7 +520,10 @@ async function generateAffiliateLink(browser, deal) {
       const rect = await page.evaluate((idx) => {
         const btns = Array.from(document.querySelectorAll('button, a, div, span'))
           .filter((b) => (b.textContent || '').trim() === 'Compartilhar' && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().width < 220)
-          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+          // Remove duplicados aninhados (div+span do mesmo botão),
+          // senão clica várias vezes e fecha a janelinha.
+          .filter((b, idx, arr) => idx === 0 || Math.abs(b.getBoundingClientRect().top - arr[idx - 1].getBoundingClientRect().top) > 5);
         const b = btns[idx];
         if (!b) return null;
         b.scrollIntoView({ block: 'center' });
@@ -534,10 +537,16 @@ async function generateAffiliateLink(browser, deal) {
         { timeout: 8000 }
       ).catch(() => null);
       link = await page.evaluate(() => {
-        const input = Array.from(document.querySelectorAll('input')).find((el) => /meli\.la\//.test(el.value || ''));
+        // Procura inputs inclusive dentro de shadow DOM, onde a
+        // barra/modal de Afiliados pode viver.
+        const inputs = [];
+        const walk = (root) => {
+          root.querySelectorAll('input').forEach((el) => inputs.push(el));
+          root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) walk(el.shadowRoot); });
+        };
+        walk(document);
+        const input = inputs.find((el) => /meli\.la\//.test(el.value || ''));
         if (input) return input.value.trim();
-        // Reserva: procura o meli.la no texto visível do modal
-        // "Gerar link / ID de produto" (campo Link do produto).
         const m = (document.body.innerText || '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
         return m ? m[0] : null;
       });
