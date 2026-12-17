@@ -563,6 +563,16 @@ async function generateAffiliateLink(browser, deal) {
           await ctx.overridePermissions(new URL(deal.permalink).origin, ['clipboard-read', 'clipboard-write']);
         } catch {}
         const copied = await page.evaluate(() => {
+          // Botão de copiar é só um ícone ao lado do campo
+          // "Link do produto": acha o campo com meli.la e clica
+          // no botão vizinho dele.
+          const inputs = Array.from(document.querySelectorAll('input'));
+          const field = inputs.find((el) => /meli\.la\//.test(el.value || ''));
+          if (field) {
+            const box = field.closest('div');
+            const btn = box ? box.querySelector('button') : null;
+            if (btn) { btn.click(); return true; }
+          }
           const btns = Array.from(document.querySelectorAll('button, a'));
           const btn = btns.find((b) => /copiar/i.test((b.textContent || '').trim()));
           if (!btn) return false;
