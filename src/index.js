@@ -14,6 +14,7 @@ const qrcode = require('qrcode-terminal');
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const config = require('./config');
 const { fetchDeals, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
+const { getAccessToken } = require('./ml-auth');
 
 const POSTED_PATH = path.join(__dirname, 'posted.json');
 
@@ -77,7 +78,9 @@ async function checkAndPost() {
     return;
   }
   console.log(`[ofertas] Verificando promoções (${new Date().toLocaleString('pt-BR')})...`);
-  const token = process.env.ML_ACCESS_TOKEN || null;
+  // Token da API (auth-ml feito uma vez, renovado sozinho) ou
+  // ML_ACCESS_TOKEN manual. Sem token, fetchDeals raspa via Chrome.
+  const token = await getAccessToken();
   let deals;
   try {
     deals = await fetchDeals(config, token);

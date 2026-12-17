@@ -7,6 +7,7 @@
 // a lógica de desconto/ordenação funciona.
 const config = require('./config');
 const { fetchDeals, parseResults, toDeal, formatDeal, applyAffiliateLink } = require('./deals');
+const { getAccessToken } = require('./ml-auth');
 
 const SAMPLE_API_RESPONSE = {
   results: [
@@ -18,7 +19,7 @@ const SAMPLE_API_RESPONSE = {
 };
 
 (async () => {
-  const token = process.env.ML_ACCESS_TOKEN || null;
+  const token = await getAccessToken();
   // Debug da raspagem ligado no teste (DEBUG_SCRAPER=1): por busca,
   // quantos cartões foram achados e o detalhe dos 3 primeiros.
   // O robô no WhatsApp não define essa variável e fica silencioso.
