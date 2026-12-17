@@ -387,7 +387,7 @@ async function launchScraperBrowser() {
   // depois — o ML desconfia do perfil novo/automatizado.
   // ATENÇÃO: o Chrome normal precisa estar FECHADO para o robô
   // abrir o perfil (senão dá erro de perfil em uso).
-  const useRealProfile = process.env.ML_USE_REAL_PROFILE === '1' && process.platform === 'win32';
+  const useRealProfile = (process.env.ML_USE_REAL_PROFILE || '').trim() === '1' && process.platform === 'win32';
   let userDataDir = BOT_PROFILE_DIR;
   let profileDirArg = null;
   if (useRealProfile) {
