@@ -55,14 +55,16 @@ const ask = (q) => new Promise((resolve) => rl.question(q, (a) => resolve(a.trim
     const data = await exchangeCode({ clientId, clientSecret, code });
     console.log('\n✅ Autorizado! Tokens salvos em src/.ml-tokens.json (local, não vai para o GitHub).');
 
-    // Teste rápido: uma busca na API com o token novo.
-    const res = await fetch('https://api.mercadolibre.com/sites/MLB/search?q=smartphone&limit=3', {
+    // Teste rápido: busca no catálogo com o token novo.
+    // (/sites/MLB/search dá 403 para aplicativo não certificado;
+    // o catálogo /products/search funciona autenticado.)
+    const res = await fetch('https://api.mercadolibre.com/products/search?site_id=MLB&status=active&q=smartphone&limit=3', {
       headers: { Authorization: `Bearer ${data.accessToken}`, Accept: 'application/json' },
     });
     if (res.ok) {
       const json = await res.json();
-      console.log(`✅ Teste da API funcionou: ${(json.results || []).length} resultado(s) para "smartphone".`);
-      (json.results || []).forEach((r) => console.log(`   - ${r.title} | R$ ${r.price}`));
+      console.log(`✅ Teste da API funcionou: ${(json.results || []).length} produto(s) no catálogo para "smartphone".`);
+      (json.results || []).forEach((r) => console.log(`   - ${r.name}`));
       console.log('\nAgora rode "npm run test-deals" e depois inicie o robô normalmente.');
     } else {
       const body = await res.text().catch(() => '');

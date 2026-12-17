@@ -119,19 +119,63 @@ function parseResults(json) {
     .filter((d) => d.id && d.title && Number.isFinite(d.price) && d.price > 0 && d.permalink);
 }
 
-async function fetchQuery(query, limit, token) {
-  const url = `${API_BASE}?q=${encodeURIComponent(query)}&limit=${limit}`;
-  const headers = {
-    Accept: 'application/json',
-    'User-Agent': 'mercado-livre-promo-bot/1.0',
-  };
+async function apiGet(url, token) {
+  const headers = { Accept: 'application/json', 'User-Agent': 'mercado-livre-promo-bot/1.0' };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(url, { headers });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(`API Mercado Livre ${res.status} na busca "${query}": ${body.slice(0, 200)}`);
+    const err = new Error(`API Mercado Livre ${res.status}: ${body.slice(0, 200)}`);
+    err.status = res.status;
+    throw err;
   }
-  return parseResults(await res.json());
+  return res.json();
+}
+
+// Busca pelo CATÁLOGO (/products/search + /products/{id}).
+// Aplicativo não certificado (o nosso, aprovado em Produção em
+// 17/12/2026) recebe 403 em /sites/MLB/search e /items/{id}, mas
+// o catálogo funciona com qualquer aplicativo autenticado.
+// Cada produto do catálogo tem buy_box_winner com preço (e às
+// vezes preço original) do melhor vendedor; o link vai para a
+// página do produto no site (/p/MLB...), onde a pessoa compra.
+async function fetchQueryCatalog(query, limit, token) {
+  const search = await apiGet(
+    `https://api.mercadolibre.com/products/search?site_id=MLB&status=active&q=${encodeURIComponent(query)}&limit=${limit}`,
+    token
+  );
+  const products = (search && search.results) || [];
+  const deals = [];
+  for (const p of products) {
+    try {
+      const detail = await apiGet(`https://api.mercadolibre.com/products/${p.id}`, token);
+      const winner = detail.buy_box_winner || {};
+      const price = Number(winner.price);
+      if (!detail.id || !detail.name || !Number.isFinite(price) || price <= 0) continue;
+      deals.push(toDeal({
+        id: (winner.item_id || detail.id),
+        title: detail.name,
+        price,
+        originalPrice: winner.original_price ? Number(winner.original_price) : null,
+        permalink: detail.permalink || `https://www.mercadolivre.com.br/p/${detail.id}`,
+      }));
+    } catch (e) {
+      console.error(`[ofertas] produto ${p.id} falhou:`, e.message);
+    }
+  }
+  return deals;
+}
+
+async function fetchQuery(query, limit, token) {
+  try {
+    const json = await apiGet(`${API_BASE}?q=${encodeURIComponent(query)}&limit=${limit}`, token);
+    return parseResults(json);
+  } catch (e) {
+    // 403 = aplicativo não certificado para a busca de anúncios.
+    // Cai para a busca de catálogo, que funciona autenticada.
+    if (e.status === 403 && token) return fetchQueryCatalog(query, limit, token);
+    throw new Error(`API Mercado Livre na busca "${query}": ${e.message}`);
+  }
 }
 
 // ---------- raspagem da página de busca (modo padrão) ----------
