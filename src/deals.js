@@ -546,6 +546,7 @@ async function generateAffiliateLink(browser, deal) {
         };
         walk(document);
         const input = inputs.find((el) => /meli\.la\//.test(el.value || ''));
+        window.__inputsDebug = inputs.map((el) => (el.value || '').slice(0, 50));
         if (input) return input.value.trim();
         const m = (document.body.innerText || '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
         return m ? m[0] : null;
@@ -622,6 +623,11 @@ async function generateAffiliateLink(browser, deal) {
       }
     }
     console.log(`[afiliado] ${deal.id}: ${count} botão(ões) Compartilhar na página, link=${link || 'nenhum'}`);
+    if (!link) {
+      const dbg = await page.evaluate(() => window.__inputsDebug || []).catch(() => []);
+      console.log(`[afiliado] campos achados na página: ${JSON.stringify(dbg)}`);
+      console.log(`[afiliado] quadros da página: ${page.frames().map((f) => f.url().slice(0, 80)).join(' | ')}`);
+    }
     return link;
   } catch (e) {
     console.error(`[afiliado] gerar link de ${deal.id} falhou:`, e.message);
