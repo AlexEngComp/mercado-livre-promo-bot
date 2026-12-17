@@ -367,7 +367,7 @@ async function scrapeQuery(query, limit, browser) {
         badgePct = null;
       }
       if (!id || !item.title || !price) continue;
-      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink.split('?')[0], badgePct });
+      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink.split(/[?#]/)[0], badgePct });
       deals.push(deal);
       if (debugTotals) {
         debugTotals.valid += 1;
