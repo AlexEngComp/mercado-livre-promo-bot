@@ -553,9 +553,10 @@ function formatDeal(deal, link) {
     '',
     `🛒 ${link.url}`,
   ];
-  if (!link.affiliated) {
-    lines.push('', '⚠️ Link sem afiliado: configure o link de afiliado no src/config.js (veja o README).');
-  }
+  // Sem link de afiliado: nenhum aviso na mensagem do grupo (o
+  // aviso interno fica só no terminal do robô). Com afiliado,
+  // marca como publicidade, como pede a regra de divulgação.
+  if (link.affiliated) lines.push('', '#publicidade');
   return lines.join('\n');
 }
 
