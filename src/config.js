@@ -16,7 +16,9 @@ module.exports = {
   checkIntervalMinutes: 20,
 
   // Máximo de ofertas novas por verificação (para não inundar o grupo).
-  maxPerCheck: 5,
+  // Com verificação a cada 20 min, 2 por rodada = até 6/hora por canal
+  // (5 por rodada daria até 15/hora). Ajuste do Alex pendente, 17/12/2026.
+  maxPerCheck: 2,
 
   // Desconto mínimo em % para uma oferta entrar no grupo.
   // 0 = postar TODAS as ofertas encontradas (pedido do Alex, 2026-12-10).
