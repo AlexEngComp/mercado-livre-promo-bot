@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const qrcode = require('qrcode-terminal');
-const { Client, LocalAuth } = require('whatsapp-web.js');
+const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const config = require('./config');
 const { fetchDeals, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
 const { getAccessToken } = require('./ml-auth');
@@ -110,7 +110,20 @@ async function checkAndPostInner() {
     const link = applyAffiliateLink(deal, config, affiliateLinks);
     if (link.affiliated) affiliatedCount += 1;
     try {
-      await groupChat.sendMessage(formatDeal(deal, link));
+      const text = formatDeal(deal, link);
+      // Posta com a foto do produto e a oferta na legenda.
+      // Se a foto falhar, posta só o texto.
+      let sent = false;
+      if (deal.image && /^https?:\/\//.test(deal.image)) {
+        try {
+          const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
+          await groupChat.sendMessage(media, { caption: text });
+          sent = true;
+        } catch (e) {
+          console.error(`[ofertas] foto de ${deal.id} falhou, postando só texto:`, e.message);
+        }
+      }
+      if (!sent) await groupChat.sendMessage(text);
       posted[deal.id] = new Date().toISOString();
       console.log(`[ofertas] ✅ Postado: ${deal.title} (-${deal.discountPct}%)`);
     } catch (e) {

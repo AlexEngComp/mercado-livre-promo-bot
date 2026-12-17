@@ -80,7 +80,7 @@ function parseBRL(text) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function toDeal({ id, title, price, originalPrice, permalink, badgePct }) {
+function toDeal({ id, title, price, originalPrice, permalink, badgePct, image }) {
   // Desconto primário: preço original riscado ("de R$ X por R$ Y").
   let discountPct =
     originalPrice && originalPrice > price
@@ -96,7 +96,7 @@ function toDeal({ id, title, price, originalPrice, permalink, badgePct }) {
       originalPrice = Math.round(price / (1 - badgePct / 100));
     }
   }
-  return { id, title, price, originalPrice: originalPrice || null, discountPct, permalink };
+  return { id, title, price, originalPrice: originalPrice || null, discountPct, permalink, image: image || null };
 }
 
 // Extrai o ID do anúncio (MLB + dígitos) do link do produto.
@@ -286,7 +286,10 @@ function extractItemsFromPage() {
         if (deVal > priceVal) originalText = deMatch[1];
       }
     }
-    items.push({ title, priceText, originalText, badgePct, permalink });
+    // Foto do produto no cartão (para postar com imagem no grupo).
+    const imgEl = card.querySelector('img');
+    const image = imgEl ? (imgEl.getAttribute('data-src') || imgEl.src || null) : null;
+    items.push({ title, priceText, originalText, badgePct, permalink, image });
   });
   return items;
 }
@@ -394,7 +397,7 @@ async function scrapeQuery(query, limit, browser) {
         badgePct = null;
       }
       if (!id || !item.title || !price) continue;
-      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink.split(/[?#]/)[0], badgePct });
+      const deal = toDeal({ id, title: item.title, price, originalPrice, permalink: item.permalink.split(/[?#]/)[0], badgePct, image: item.image });
       deals.push(deal);
       if (debugTotals) {
         debugTotals.valid += 1;
@@ -493,10 +496,12 @@ function resolveChromeExecutablePath() {
 async function generateAffiliateLink(browser, deal) {
   const page = await browser.newPage();
   try {
-    await lightenPage(page);
+    // Sem lightenPage aqui: bloquear recursos pode impedir a
+    // barra de Afiliados de carregar.
     await page.setUserAgent(USER_AGENT);
+    await page.setViewport({ width: 1280, height: 900 });
     await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await new Promise((r) => setTimeout(r, 2500));
+    await new Promise((r) => setTimeout(r, 4000));
     // Há dois "Compartilhar" na página: o da barra de Afiliados
     // (topo, gera meli.la) e o do produto. Tenta cada um até o
     // modal com meli.la aparecer.
@@ -525,7 +530,7 @@ async function generateAffiliateLink(browser, deal) {
         await new Promise((r) => setTimeout(r, 800));
       }
     }
-    if (debugEnabled()) console.log(`[debug] afiliado ${deal.id}: ${count} botão(ões) Compartilhar, link=${link || 'nenhum'}`);
+    console.log(`[afiliado] ${deal.id}: ${count} botão(ões) Compartilhar na página, link=${link || 'nenhum'}`);
     return link;
   } catch (e) {
     console.error(`[afiliado] gerar link de ${deal.id} falhou:`, e.message);
