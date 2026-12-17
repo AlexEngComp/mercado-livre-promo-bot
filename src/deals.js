@@ -508,14 +508,20 @@ async function generateAffiliateLink(browser, deal) {
     // (topo, gera meli.la) e o do produto. Tenta cada um até o
     // modal com meli.la aparecer.
     const count = await page.evaluate(() => {
-      return Array.from(document.querySelectorAll('button, a'))
-        .filter((b) => (b.textContent || '').trim() === 'Compartilhar').length;
+      const btns = Array.from(document.querySelectorAll('button, a'))
+        .filter((b) => (b.textContent || '').trim() === 'Compartilhar');
+      window.__compartilharTops = btns.map((b) => Math.round(b.getBoundingClientRect().top));
+      return btns.length;
     });
     let link = null;
     for (let i = 0; i < count && !link; i++) {
       await page.evaluate((idx) => {
+        // Ordena de cima para baixo: o Compartilhar da barra de
+        // Afiliados fica no topo; o do produto abre o modal de
+        // redes sociais (WhatsApp/Facebook/X), que não serve.
         const btns = Array.from(document.querySelectorAll('button, a'))
-          .filter((b) => (b.textContent || '').trim() === 'Compartilhar');
+          .filter((b) => (b.textContent || '').trim() === 'Compartilhar')
+          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
         if (btns[idx]) btns[idx].click();
       }, i);
       await page.waitForFunction(
