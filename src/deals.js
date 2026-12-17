@@ -586,6 +586,25 @@ async function generateAffiliateLink(browser, deal) {
           if (m) link = m[0];
           console.log(`[afiliado] botão Copiar clicado, área de transferência: ${clip ? clip.slice(0, 60) : '(vazia)'}`);
         }
+        if (!link) {
+          // Reserva: seleciona o texto do campo Link do produto
+          // e copia com Ctrl+C, como o Alex sugeriu.
+          const selected = await page.evaluate(() => {
+            const field = Array.from(document.querySelectorAll('input'))
+              .find((el) => /meli\.la\//.test(el.value || ''));
+            if (!field) return null;
+            field.focus();
+            field.select();
+            return field.value.trim();
+          }).catch(() => null);
+          if (selected) {
+            await page.keyboard.down('Control').catch(() => null);
+            await page.keyboard.press('KeyC').catch(() => null);
+            await page.keyboard.up('Control').catch(() => null);
+            const m = selected.match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
+            if (m) link = m[0];
+          }
+        }
       }
       if (!link) {
         // Fecha o modal errado (Esc) e tenta o próximo botão.
