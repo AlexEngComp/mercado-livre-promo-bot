@@ -7,6 +7,11 @@ module.exports = {
   // ele NÃO posta nada e avisa no terminal.
   groupName: 'o melhor preço',
 
+  // Canal separado só de cosméticos (Alex, 17/12/2026). O nome
+  // tem que bater com o canal criado no WhatsApp.
+  cosmeticsChannelName: 'O Melhor Preço Cosméticos',
+  cosmeticsQueries: ['cosméticos', 'perfume', 'maquiagem', 'skincare', 'shampoo', 'protetor solar', 'hidratante corporal', 'batom'],
+
   // Verificar promoções a cada 60 minutos.
   checkIntervalMinutes: 60,
 

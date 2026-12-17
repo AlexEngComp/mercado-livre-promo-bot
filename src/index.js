@@ -53,6 +53,7 @@ client.on('auth_failure', (m) => console.error('Falha de autenticação:', m));
 
 let groupChat = null;
 let channelChat = null;
+let cosmeticsChannelChat = null;
 
 async function findGroup() {
   const chats = await client.getChats();
@@ -81,6 +82,11 @@ async function findGroup() {
   channelChat = channels.find((c) => (c.name || '').trim().toLowerCase() === wanted) || null;
   if (channelChat) console.log(`[canal] ✅ Canal encontrado: "${channelChat.name}"`);
   else console.log('[canal] Canal não encontrado; postando só no grupo.');
+  const wantedCosmetics = (config.cosmeticsChannelName || '').trim().toLowerCase();
+  cosmeticsChannelChat = wantedCosmetics
+    ? channels.find((c) => (c.name || '').trim().toLowerCase() === wantedCosmetics) || null
+    : null;
+  if (cosmeticsChannelChat) console.log(`[canal] ✅ Canal de cosméticos encontrado: "${cosmeticsChannelChat.name}"`);
   return groupChat;
 }
 
@@ -152,6 +158,48 @@ async function checkAndPostInner() {
     console.log('[ofertas] ⚠️ Nenhum link de afiliado configurado: as ofertas foram postadas com o link normal do produto (sem comissão). Veja o README.');
   }
   console.log(`[ofertas] ${fresh.length} oferta(s) nova(s) nesta verificação.`);
+  await checkCosmetics(token);
+}
+
+// Canal separado só de cosméticos (pedido do Alex, 17/12/2026).
+const POSTED_COSMETICS_PATH = path.join(__dirname, 'posted-cosmeticos.json');
+async function checkCosmetics(token) {
+  if (!cosmeticsChannelChat) return;
+  let posted = {};
+  try { posted = JSON.parse(fs.readFileSync(POSTED_COSMETICS_PATH, 'utf8')); } catch {}
+  const cosmeticsConfig = {
+    ...config,
+    useOffersPage: false,
+    queries: config.cosmeticsQueries || ['cosméticos', 'perfume', 'maquiagem', 'skincare', 'shampoo', 'protetor solar'],
+  };
+  let deals;
+  try {
+    deals = await fetchDeals(cosmeticsConfig, token, new Set(Object.keys(posted)));
+  } catch (e) {
+    console.error('[cosméticos] Falha ao buscar:', e.message);
+    return;
+  }
+  const affiliateLinks = loadAffiliateLinks(config);
+  for (const deal of deals.filter((d) => !posted[d.id])) {
+    const link = applyAffiliateLink(deal, config, affiliateLinks);
+    const text = formatDeal(deal, link);
+    try {
+      let ok = false;
+      if (deal.image && /^https?:\/\//.test(deal.image)) {
+        try {
+          const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
+          await cosmeticsChannelChat.sendMessage(media, { caption: text });
+          ok = true;
+        } catch {}
+      }
+      if (!ok) await cosmeticsChannelChat.sendMessage(text);
+      posted[deal.id] = new Date().toISOString();
+      console.log(`[cosméticos] ✅ Postado: ${deal.title} (-${deal.discountPct}%)`);
+    } catch (e) {
+      console.error(`[cosméticos] Falha ao postar ${deal.id}:`, e.message);
+    }
+  }
+  fs.writeFileSync(POSTED_COSMETICS_PATH, JSON.stringify(posted, null, 2));
 }
 
 client.on('ready', async () => {

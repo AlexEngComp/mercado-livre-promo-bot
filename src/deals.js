@@ -652,12 +652,14 @@ async function fetchDeals(config, token, excludeIds) {
       // os produtos em promoção (pedido do Alex, 17/12/2026), não
       // só as categorias das buscas. Se ela voltar vazia, cai para
       // as buscas por categoria do config.
-      try {
-        const offers = await scrapeQuery('https://www.mercadolivre.com.br/ofertas', 60, browser);
-        offers.forEach(keep);
-        console.log(`[ofertas] Página de ofertas: ${offers.length} produto(s) em promoção.`);
-      } catch (e) {
-        console.error('[ofertas] página de ofertas falhou:', e.message);
+      if (config.useOffersPage !== false) {
+        try {
+          const offers = await scrapeQuery('https://www.mercadolivre.com.br/ofertas', 60, browser);
+          offers.forEach(keep);
+          console.log(`[ofertas] Página de ofertas: ${offers.length} produto(s) em promoção.`);
+        } catch (e) {
+          console.error('[ofertas] página de ofertas falhou:', e.message);
+        }
       }
       if (!all.length) {
         for (const q of config.queries) {
