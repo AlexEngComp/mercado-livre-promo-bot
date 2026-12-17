@@ -100,7 +100,8 @@ async function checkAndPost() {
 }
 async function checkAndPostInner() {
   if (!groupChat) {
-    console.log('[ofertas] Pulando verificação: grupo não encontrado.');
+    console.log('[ofertas] Grupo não encontrado; verificando só cosméticos.');
+    await checkCosmetics(await getAccessToken());
     return;
   }
   console.log(`[ofertas] Verificando promoções (${new Date().toLocaleString('pt-BR')})...`);
@@ -115,11 +116,13 @@ async function checkAndPostInner() {
     deals = await fetchDeals(config, token, new Set(Object.keys(posted)));
   } catch (e) {
     console.error('[ofertas] Falha ao buscar ofertas:', e.message);
+    await checkCosmetics(token);
     return;
   }
   const fresh = deals.filter((d) => !posted[d.id]);
   if (!fresh.length) {
     console.log('[ofertas] Nenhuma oferta nova com desconto nesta verificação.');
+    await checkCosmetics(token);
     return;
   }
   const affiliateLinks = loadAffiliateLinks(config);

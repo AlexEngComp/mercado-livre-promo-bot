@@ -4,3 +4,4 @@ src/.chrome-profile-bot/
 .env
 src/posted.json
 src/.ml-tokens.json
+src/posted-cosmeticos.json
