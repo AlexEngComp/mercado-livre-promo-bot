@@ -150,7 +150,9 @@ async function fetchQueryCatalog(query, limit, token) {
     products.slice(0, 3).forEach((p) => console.log(`[debug]   - ${p.id} | ${p.name}`));
   }
   const deals = [];
-  for (const p of products) {
+  // Só os 5 primeiros detalhes: 20 chamadas seguidas tomaram 429
+  // (local_rate_limited) em 17/12/2026.
+  for (const p of products.slice(0, 5)) {
     try {
       const detail = await apiGet(`https://api.mercadolibre.com/products/${p.id}`, token);
       const winner = detail.buy_box_winner || {};
@@ -443,16 +445,7 @@ async function fetchDeals(config, token) {
     if (d.discountPct >= config.minDiscountPercent) all.push(d);
   };
 
-  if (token) {
-    for (const q of config.queries) {
-      try {
-        const deals = await fetchQuery(q, config.resultsPerQuery, token);
-        deals.forEach(keep);
-      } catch (e) {
-        console.error(`[ofertas] busca "${q}" falhou:`, e.message);
-      }
-    }
-  } else {
+  const scrapeAll = async () => {
     let browser = null;
     if (debugEnabled()) debugTotals = { cards: 0, valid: 0, withDiscount: 0 };
     try {
@@ -470,6 +463,29 @@ async function fetchDeals(config, token) {
     } finally {
       if (browser) await browser.close().catch(() => null);
     }
+  };
+
+  if (token) {
+    for (const q of config.queries) {
+      try {
+        const deals = await fetchQuery(q, config.resultsPerQuery, token);
+        deals.forEach(keep);
+      } catch (e) {
+        console.error(`[ofertas] busca "${q}" falhou:`, e.message);
+      }
+    }
+    // Aplicativo não certificado: a API devolve o catálogo SEM
+    // preço (buy_box_winner vazio, visto em 17/12/2026), então a
+    // busca volta 0 ofertas. Nesse caso, cai para a raspagem com
+    // o perfil logado do robô (npm run login-ml).
+    if (!all.length) {
+      console.log('[ofertas] API sem preços para este aplicativo; usando raspagem via Chrome logado.');
+      await scrapeAll();
+    }
+  } else {
+    await scrapeAll();
+  }
+  if (false) {
     // Resumo do debug: total de cartões vistos, ofertas válidas e
     // quantas tinham algum desconto — separa "seletor quebrado" de
     // "não há desconto de verdade".
