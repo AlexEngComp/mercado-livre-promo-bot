@@ -52,6 +52,7 @@ client.on('qr', (qr) => {
 client.on('auth_failure', (m) => console.error('Falha de autenticação:', m));
 
 let groupChat = null;
+let channelChat = null;
 
 async function findGroup() {
   const chats = await client.getChats();
@@ -69,6 +70,14 @@ async function findGroup() {
   } else {
     console.log(`[grupo] ✅ Grupo encontrado: "${groupChat.name}"`);
   }
+  // Canal do WhatsApp (criado pelo Alex em 17/12/2026): posta as
+  // mesmas ofertas lá também, se encontrar pelo nome.
+  const channels = chats.filter((c) => c.isChannel || (c.id && c.id.server === 'newsletter'));
+  console.log(`[canal] ${channels.length} canal(is) encontrado(s):`);
+  channels.forEach((c) => console.log(`  - ${c.name}`));
+  channelChat = channels.find((c) => (c.name || '').trim().toLowerCase() === wanted) || null;
+  if (channelChat) console.log(`[canal] ✅ Canal encontrado: "${channelChat.name}"`);
+  else console.log('[canal] Canal não encontrado; postando só no grupo.');
   return groupChat;
 }
 
@@ -114,16 +123,21 @@ async function checkAndPostInner() {
       // Posta com a foto do produto e a oferta na legenda.
       // Se a foto falhar, posta só o texto.
       let sent = false;
-      if (deal.image && /^https?:\/\//.test(deal.image)) {
-        try {
-          const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
-          await groupChat.sendMessage(media, { caption: text });
-          sent = true;
-        } catch (e) {
-          console.error(`[ofertas] foto de ${deal.id} falhou, postando só texto:`, e.message);
+      const targets = [groupChat, channelChat].filter(Boolean);
+      for (const target of targets) {
+        let ok = false;
+        if (deal.image && /^https?:\/\//.test(deal.image)) {
+          try {
+            const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
+            await target.sendMessage(media, { caption: text });
+            ok = true;
+          } catch (e) {
+            console.error(`[ofertas] foto de ${deal.id} falhou em ${target.name}, postando só texto:`, e.message);
+          }
         }
+        if (!ok) await target.sendMessage(text);
+        sent = true;
       }
-      if (!sent) await groupChat.sendMessage(text);
       posted[deal.id] = new Date().toISOString();
       console.log(`[ofertas] ✅ Postado: ${deal.title} (-${deal.discountPct}%)`);
     } catch (e) {
