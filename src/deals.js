@@ -481,7 +481,9 @@ async function fetchDeals(config, token) {
     }
   };
 
-  if (token) {
+  // ML_USE_REAL_PROFILE=1 também pula a tentativa na API: ela já
+  // provou que volta sem preços (e ainda toma 429 de tanto tentar).
+  if (token && process.env.ML_USE_REAL_PROFILE !== '1') {
     for (const q of config.queries) {
       try {
         const deals = await fetchQuery(q, config.resultsPerQuery, token);
