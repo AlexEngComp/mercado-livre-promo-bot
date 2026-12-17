@@ -508,8 +508,8 @@ async function generateAffiliateLink(browser, deal) {
     // (topo, gera meli.la) e o do produto. Tenta cada um até o
     // modal com meli.la aparecer.
     const count = await page.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button, a'))
-        .filter((b) => (b.textContent || '').trim() === 'Compartilhar');
+      const btns = Array.from(document.querySelectorAll('button, a, div, span'))
+        .filter((b) => (b.textContent || '').trim() === 'Compartilhar' && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().width < 220);
       window.__compartilharTops = btns.map((b) => Math.round(b.getBoundingClientRect().top));
       return btns.length;
     });
@@ -518,8 +518,8 @@ async function generateAffiliateLink(browser, deal) {
       // Clique de mouse de verdade nas coordenadas do botão
       // (o clique via script pode não abrir o modal de afiliado).
       const rect = await page.evaluate((idx) => {
-        const btns = Array.from(document.querySelectorAll('button, a'))
-          .filter((b) => (b.textContent || '').trim() === 'Compartilhar')
+        const btns = Array.from(document.querySelectorAll('button, a, div, span'))
+          .filter((b) => (b.textContent || '').trim() === 'Compartilhar' && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().width < 220)
           .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
         const b = btns[idx];
         if (!b) return null;
