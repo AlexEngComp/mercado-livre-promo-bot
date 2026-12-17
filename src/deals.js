@@ -672,20 +672,20 @@ function formatBRL(value) {
 }
 
 function formatDeal(deal, link) {
-  // Com desconto: mostra "De X por Y" e o %. Sem desconto (o robô
-  // agora posta todas as ofertas), mostra só o preço atual.
-  const priceLines = deal.originalPrice
-    ? [
-        `💰 De ${formatBRL(deal.originalPrice)} por *${formatBRL(deal.price)}*`,
-        `📉 Desconto de *${deal.discountPct}%*`,
-      ]
-    : [`💰 *${formatBRL(deal.price)}*`];
+  // Formato pedido pelo Alex (17/12/2026), igual aos grupos de
+  // promoção: foto do produto com esta legenda.
+  // ✅ Nome do produto
+  // 🔥 DE R$ X | POR R$ Y (-Z%)
+  // 🔗 link
+  const priceLine = deal.originalPrice
+    ? `🔥 DE ${formatBRL(deal.originalPrice)} | POR *${formatBRL(deal.price)}* (-${deal.discountPct}%)`
+    : `🔥 POR *${formatBRL(deal.price)}*`;
   const lines = [
-    `🔥 *${deal.title}*`,
+    `✅ *${deal.title}*`,
     '',
-    ...priceLines,
+    priceLine,
     '',
-    `🛒 ${link.url}`,
+    `🔗 ${link.url}`,
   ];
   // Sem link de afiliado: nenhum aviso na mensagem do grupo (o
   // aviso interno fica só no terminal do robô). Com afiliado,
