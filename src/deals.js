@@ -542,6 +542,20 @@ async function generateAffiliateLink(browser, deal) {
         return m ? m[0] : null;
       });
       if (!link) {
+        // O modal pode viver num iframe: procura em todos.
+        for (const frame of page.frames()) {
+          try {
+            const found = await frame.evaluate(() => {
+              const input = Array.from(document.querySelectorAll('input')).find((el) => /meli\.la\//.test(el.value || ''));
+              if (input) return input.value.trim();
+              const m = (document.body ? document.body.innerText || '' : '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
+              return m ? m[0] : null;
+            });
+            if (found) { link = found; break; }
+          } catch {}
+        }
+      }
+      if (!link) {
         // A janelinha abre, mas o campo não é lido: clica no
         // botão Copiar dela e lê a área de transferência.
         try {

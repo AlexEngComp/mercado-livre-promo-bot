@@ -72,7 +72,10 @@ async function findGroup() {
   }
   // Canal do WhatsApp (criado pelo Alex em 17/12/2026): posta as
   // mesmas ofertas lá também, se encontrar pelo nome.
-  const channels = chats.filter((c) => c.isChannel || (c.id && c.id.server === 'newsletter'));
+  let channels = chats.filter((c) => c.isChannel || (c.id && c.id.server === 'newsletter'));
+  if (!channels.length && typeof client.getChannels === 'function') {
+    try { channels = await client.getChannels(); } catch (e) { console.error('[canal] getChannels falhou:', e.message); }
+  }
   console.log(`[canal] ${channels.length} canal(is) encontrado(s):`);
   channels.forEach((c) => console.log(`  - ${c.name}`));
   channelChat = channels.find((c) => (c.name || '').trim().toLowerCase() === wanted) || null;
