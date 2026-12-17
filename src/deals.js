@@ -542,6 +542,28 @@ async function generateAffiliateLink(browser, deal) {
         return m ? m[0] : null;
       });
       if (!link) {
+        // A janelinha abre, mas o campo não é lido: clica no
+        // botão Copiar dela e lê a área de transferência.
+        try {
+          const ctx = browser.defaultBrowserContext();
+          await ctx.overridePermissions(new URL(deal.permalink).origin, ['clipboard-read', 'clipboard-write']);
+        } catch {}
+        const copied = await page.evaluate(() => {
+          const btns = Array.from(document.querySelectorAll('button, a'));
+          const btn = btns.find((b) => /copiar/i.test((b.textContent || '').trim()));
+          if (!btn) return false;
+          btn.click();
+          return true;
+        }).catch(() => false);
+        if (copied) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => '')).catch(() => '');
+          const m = (clip || '').match(/https:\/\/meli\.la\/[A-Za-z0-9]+/);
+          if (m) link = m[0];
+          console.log(`[afiliado] botão Copiar clicado, área de transferência: ${clip ? clip.slice(0, 60) : '(vazia)'}`);
+        }
+      }
+      if (!link) {
         // Fecha o modal errado (Esc) e tenta o próximo botão.
         await page.keyboard.press('Escape').catch(() => null);
         await new Promise((r) => setTimeout(r, 800));
