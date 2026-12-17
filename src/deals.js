@@ -561,12 +561,16 @@ async function ensureAffiliateLinks(browser, config, deals) {
 // Com token (ML_ACCESS_TOKEN): API. Sem token: raspagem via Chrome.
 // Filtra desconto mínimo, ordena por desconto (maior primeiro) e
 // devolve no máximo maxPerCheck ofertas.
-async function fetchDeals(config, token) {
+async function fetchDeals(config, token, excludeIds) {
   const all = [];
   const seen = new Set();
   const seenTitles = new Set();
+  // IDs já postados saem ANTES de escolher as melhores: senão as
+  // mesmas 5 maiores ofertas ocupam o topo toda hora, o filtro de
+  // já postados zera a lista e nada novo entra no grupo.
+  const excluded = excludeIds instanceof Set ? excludeIds : new Set(excludeIds || []);
   const keep = (d) => {
-    if (seen.has(d.id)) return;
+    if (seen.has(d.id) || excluded.has(d.id)) return;
     // Mesmo produto de vendedores diferentes (título igual) só
     // entra uma vez, para não repetir no grupo.
     const titleKey = (d.title || '').toLowerCase().replace(/\s+/g, ' ').trim();

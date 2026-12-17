@@ -89,14 +89,16 @@ async function checkAndPostInner() {
   // Token da API (auth-ml feito uma vez, renovado sozinho) ou
   // ML_ACCESS_TOKEN manual. Sem token, fetchDeals raspa via Chrome.
   const token = await getAccessToken();
+  const posted = loadPosted();
   let deals;
   try {
-    deals = await fetchDeals(config, token);
+    // Já postados fora da busca: as 5 vagas vão para ofertas novas,
+    // e o link de afiliado só é gerado para quem vai postar.
+    deals = await fetchDeals(config, token, new Set(Object.keys(posted)));
   } catch (e) {
     console.error('[ofertas] Falha ao buscar ofertas:', e.message);
     return;
   }
-  const posted = loadPosted();
   const fresh = deals.filter((d) => !posted[d.id]);
   if (!fresh.length) {
     console.log('[ofertas] Nenhuma oferta nova com desconto nesta verificação.');
