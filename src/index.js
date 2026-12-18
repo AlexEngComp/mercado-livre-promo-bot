@@ -144,7 +144,6 @@ async function checkAndPostInner() {
             try { media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true }); }
             catch { media = await MessageMedia.fromUrl(deal.imageFallback || deal.image, { unsafeMime: true }); }
             await target.sendMessage(media, { caption: text });
-            await target.sendMessage(text, { linkPreview: false });
             ok = true;
           } catch (e) {
             console.error(`[ofertas] foto de ${deal.id} falhou em ${target.name}, postando só texto:`, e.message);
