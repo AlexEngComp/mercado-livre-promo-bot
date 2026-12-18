@@ -186,14 +186,14 @@ async function checkCoupons() {
   posted._ultimaVerificacao = new Date().toISOString();
   const fresh = coupons.filter((c) => !posted[c.key]).slice(0, 3);
   for (const c of fresh) {
-    const lines = ['🎟️ *CUPOM MERCADO LIVRE*', '', `🔥 *${c.discount}*`];
+    const lines = ['🚨 *NOVO CUPOM MERCADO LIVRE* 🚨', 'Toque na imagem para ativar o cupom', 'https://www.mercadolivre.com.br/cupons', ''];
+    if (c.code) lines.push(`🎟️ *${c.code}*`);
+    lines.push(`🔥 *${c.discount}*`);
     for (const condition of c.conditions) lines.push(condition);
-    lines.push('');
-    if (c.code) lines.push(`Use o código: *${c.code}*`);
-    lines.push('👉 Pegue aqui: https://www.mercadolivre.com.br/cupons');
-    lines.push('Toque em *Aplicar* no cupom para ele entrar na sua conta. Pode esgotar!');
+    lines.push('Pode esgotar!');
     try {
-      await channelChat.sendMessage(lines.join('\n'), { linkPreview: false });
+      const media = MessageMedia.fromFilePath(path.join(__dirname, '..', 'cupom.png'));
+      await channelChat.sendMessage(media, { caption: lines.join('\n') });
       posted[c.key] = new Date().toISOString();
       console.log(`[cupons] ✅ Postado cupom ${c.discount}`);
     } catch (e) { console.error('[cupons] falha ao postar:', e.message); }
