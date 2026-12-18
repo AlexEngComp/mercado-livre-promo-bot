@@ -514,6 +514,14 @@ async function generateAffiliateLink(browser, deal) {
     await page.setViewport({ width: 1280, height: 900 });
     await page.goto(deal.permalink, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await new Promise((r) => setTimeout(r, 4000));
+    // Foto grande do produto (og:image): a do cartao e pequena e
+    // fica embacada no canal do WhatsApp. Ja estamos na pagina,
+    // entao nao custa tempo extra.
+    const bigImage = await page.evaluate(() => {
+      const og = document.querySelector('meta[property="og:image"]');
+      return og ? og.getAttribute('content') : null;
+    }).catch(() => null);
+    if (bigImage) deal.image = bigImage;
     await page.evaluate(() => window.scrollTo(0, 0)).catch(() => null);
     await new Promise((r) => setTimeout(r, 1000));
 
