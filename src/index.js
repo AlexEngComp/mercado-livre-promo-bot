@@ -13,7 +13,7 @@ const path = require('path');
 const qrcode = require('qrcode-terminal');
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const config = require('./config');
-const { fetchDeals, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
+const { fetchDeals, fetchCoupons, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
 const { getAccessToken } = require('./ml-auth');
 
 const POSTED_PATH = path.join(__dirname, 'posted.json');
@@ -164,6 +164,27 @@ async function checkAndPostInner() {
   }
   console.log(`[ofertas] ${fresh.length} oferta(s) nova(s) nesta verificação.`);
   await checkCosmetics(token);
+  await checkCoupons();
+}
+
+// Cupons do Mercado Livre (pedido do Alex, 18/12/2026): posta
+// cupons novos no canal principal, sem repetir.
+const POSTED_COUPONS_PATH = path.join(__dirname, 'posted-cupons.json');
+async function checkCoupons() {
+  if (!channelChat) return;
+  let posted = {};
+  try { posted = JSON.parse(fs.readFileSync(POSTED_COUPONS_PATH, 'utf8')); } catch {}
+  const coupons = await fetchCoupons();
+  const fresh = coupons.filter((c) => !posted[c.code]).slice(0, 3);
+  for (const c of fresh) {
+    const text = ['🎟️ *CUPOM MERCADO LIVRE*', '', `Use o cupom: *${c.code}*`, c.context, '', 'Aplique no carrinho antes de pagar. Pode esgotar!'].join('\n');
+    try {
+      await channelChat.sendMessage(text, { linkPreview: false });
+      posted[c.code] = new Date().toISOString();
+      console.log(`[cupons] ✅ Postado cupom ${c.code}`);
+    } catch (e) { console.error('[cupons] falha ao postar:', e.message); }
+  }
+  fs.writeFileSync(POSTED_COUPONS_PATH, JSON.stringify(posted, null, 2));
 }
 
 // Canal separado só de cosméticos (pedido do Alex, 17/12/2026).

@@ -764,7 +764,49 @@ function formatDeal(deal, link) {
   return lines.join('\n');
 }
 
+// Cupons da pagina oficial mercadolivre.com.br/cupons (pedido
+// do Alex, 18/12/2026). Le o texto da pagina logada e extrai
+// codigos com o desconto ao redor.
+async function fetchCoupons() {
+  let browser = null;
+  try {
+    browser = await launchScraperBrowser();
+    const page = await browser.newPage();
+    await page.setUserAgent(USER_AGENT);
+    await page.goto('https://www.mercadolivre.com.br/cupons', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await new Promise((r) => setTimeout(r, 5000));
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => window.scrollBy(0, 1200)).catch(() => null);
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    const text = await page.evaluate(() => document.body ? document.body.innerText : '').catch(() => '');
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    const coupons = [];
+    const seen = new Set();
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/\b([A-Z][A-Z0-9]{5,24})\b/);
+      if (!m) continue;
+      const code = m[1];
+      if (seen.has(code)) continue;
+      const context = lines.slice(Math.max(0, i - 3), i + 4).join(' ');
+      if (!/(%|OFF|R\$|desconto|cupom)/i.test(context)) continue;
+      if (/^(MERCADO|MERCADOLIVRE|CUPONS|OFERTAS)$/.test(code)) continue;
+      seen.add(code);
+      coupons.push({ code, context: context.slice(0, 180) });
+      if (coupons.length >= 20) break;
+    }
+    console.log(`[cupons] ${coupons.length} cupom(ns) encontrado(s) na pagina de cupons.`);
+    return coupons;
+  } catch (e) {
+    console.error('[cupons] falha:', e.message);
+    return [];
+  } finally {
+    if (browser) await browser.close().catch(() => null);
+  }
+}
+
 module.exports = {
+  fetchCoupons,
   fetchDeals,
   fetchQuery,
   parseResults,
