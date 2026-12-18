@@ -217,10 +217,23 @@ function debugEnabled() {
 function extractItemsFromPage() {
   const items = [];
   const seenLinks = new Set();
-  const cards = document.querySelectorAll(
+  let cards = document.querySelectorAll(
     'li.ui-search-layout__item, div.ui-search-result, li.ui-search-result,' +
     ' li.poly-card, div.poly-card'
   );
+  // Layout dos recomendados do afiliado: cartoes genericos com
+  // link de produto. Sobe ate o ancestral com preco.
+  if (!cards.length) {
+    const found = new Set();
+    document.querySelectorAll('a[href*="/p/MLB"], a[href*="produto.mercadolivre"], a[href*="/MLB-"]').forEach((a) => {
+      let el = a;
+      for (let i = 0; i < 6 && el; i++) {
+        if (/R\$/.test(el.textContent || '')) { found.add(el); break; }
+        el = el.parentElement;
+      }
+    });
+    cards = Array.from(found);
+  }
   cards.forEach((card) => {
     const linkEl = card.querySelector('a.ui-search-link, a.ui-search-item__group__element, a.poly-component__title, a[href*="/p/MLB"], a[href*="produto.mercadolivre"], a[href*="mercadolivre.com.br/"]');
     const permalink = linkEl ? linkEl.href : null;
@@ -232,7 +245,11 @@ function extractItemsFromPage() {
     const titleEl = card.querySelector(
       '.ui-search-item__title, .poly-component__title, h2 a'
     );
-    const title = titleEl ? titleEl.textContent.trim() : linkEl.title || '';
+    let title = titleEl ? titleEl.textContent.trim() : linkEl.title || '';
+    if (!title) {
+      const img = card.querySelector('img');
+      title = (img && img.alt) || (card.textContent || '').trim().split('\n')[0] || '';
+    }
     // Preço atual: primeiro valor dentro do bloco principal de preço.
     let priceText = null;
     let originalText = null;
@@ -253,6 +270,10 @@ function extractItemsFromPage() {
       // Centavos: sem eles, R$ 28,10 vira R$ 28 na mensagem.
       const centsEl = card.querySelector('.poly-price__current .andes-money-amount__cents');
       if (centsEl) priceText += ',' + centsEl.textContent.trim().padStart(2, '0');
+    }
+    if (!priceText) {
+      const pm = (card.textContent || '').match(/R\$\s*([\d.]+(?:,\d{2})?)/);
+      if (pm) priceText = pm[1];
     }
     const fracs = card.querySelectorAll('.andes-money-amount__fraction');
     for (const f of fracs) {
@@ -675,6 +696,13 @@ async function fetchDeals(config, token, excludeIds) {
         }
         // Recomendados do afiliado (pedido do Alex, 18/12/2026):
         // mais vendidos/virais e ganhos extras.
+        try {
+          const natal = await scrapeQuery('natal', 20, browser);
+          natal.forEach(keep);
+          console.log(`[ofertas] Natal: ${natal.length} produto(s).`);
+        } catch (e) {
+          console.error('[ofertas] natal falhou:', e.message);
+        }
         try {
           const rec = await scrapeQuery('https://www.mercadolivre.com.br/afiliados/hub?is_affiliate=true', 60, browser);
           rec.forEach(keep);
