@@ -521,7 +521,11 @@ async function generateAffiliateLink(browser, deal) {
       const og = document.querySelector('meta[property="og:image"]');
       return og ? og.getAttribute('content') : null;
     }).catch(() => null);
-    if (bigImage) deal.image = bigImage;
+    if (bigImage) {
+      // Versao original da foto no servidor do ML (-O), maior
+      // que a do og:image.
+      deal.image = bigImage.replace(/-[A-Z]\.(jpg|webp|png)/i, '-O.$1');
+    }
     await page.evaluate(() => window.scrollTo(0, 0)).catch(() => null);
     await new Promise((r) => setTimeout(r, 1000));
 
