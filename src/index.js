@@ -143,7 +143,7 @@ async function checkAndPostInner() {
             let media;
             try { media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true }); }
             catch { media = await MessageMedia.fromUrl(deal.imageFallback || deal.image, { unsafeMime: true }); }
-            await target.sendMessage(media);
+            await target.sendMessage(media, { sendMediaAsDocument: true });
             await target.sendMessage(text, { linkPreview: false });
             ok = true;
           } catch (e) {
@@ -196,7 +196,7 @@ async function checkCosmetics(token) {
           let media;
           try { media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true }); }
           catch { media = await MessageMedia.fromUrl(deal.imageFallback || deal.image, { unsafeMime: true }); }
-          await cosmeticsChannelChat.sendMessage(media);
+          await cosmeticsChannelChat.sendMessage(media, { sendMediaAsDocument: true });
           await cosmeticsChannelChat.sendMessage(text, { linkPreview: false });
           ok = true;
         } catch {}
