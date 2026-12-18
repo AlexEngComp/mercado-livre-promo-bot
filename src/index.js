@@ -137,17 +137,9 @@ async function checkAndPostInner() {
       let sent = false;
       const targets = [channelChat].filter(Boolean); // só canais, a pedido do Alex (17/12/2026)
       for (const target of targets) {
-        let ok = false;
-        if (deal.image && /^https?:\/\//.test(deal.image)) {
-          try {
-            const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
-            await target.sendMessage(media, { caption: text });
-            ok = true;
-          } catch (e) {
-            console.error(`[ofertas] foto de ${deal.id} falhou em ${target.name}, postando só texto:`, e.message);
-          }
-        }
-        if (!ok) await target.sendMessage(text);
+        // Teste 17/12/2026: so texto com link, o WhatsApp gera
+        // a previa com imagem nitida (foto anexada embacava).
+        await target.sendMessage(text, { linkPreview: true });
         sent = true;
       }
       posted[deal.id] = new Date().toISOString();
@@ -187,15 +179,7 @@ async function checkCosmetics(token) {
     const link = applyAffiliateLink(deal, config, affiliateLinks);
     const text = formatDeal(deal, link);
     try {
-      let ok = false;
-      if (deal.image && /^https?:\/\//.test(deal.image)) {
-        try {
-          const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
-          await cosmeticsChannelChat.sendMessage(media, { caption: text });
-          ok = true;
-        } catch {}
-      }
-      if (!ok) await cosmeticsChannelChat.sendMessage(text);
+      await cosmeticsChannelChat.sendMessage(text, { linkPreview: true });
       posted[deal.id] = new Date().toISOString();
       console.log(`[cosméticos] ✅ Postado: ${deal.title} (-${deal.discountPct}%)`);
     } catch (e) {
