@@ -13,7 +13,8 @@
     "start": "node src/index.js",
     "test-deals": "node src/test-deals.js",
     "login-ml": "node src/login-ml.js",
-    "auth-ml": "node src/auth-ml.js"
+    "auth-ml": "node src/auth-ml.js",
+    "postinstall": "node scripts/patch-wwebjs.js"
   },
   "type": "commonjs",
   "version": "1.0.0"
