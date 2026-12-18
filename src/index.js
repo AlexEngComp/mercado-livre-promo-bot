@@ -168,20 +168,34 @@ async function checkAndPostInner() {
 }
 
 // Cupons do Mercado Livre (pedido do Alex, 18/12/2026): posta
-// cupons novos no canal principal, sem repetir.
+// cupons novos no canal principal, sem repetir. A pagina tem
+// milhares de cupons, entao confere no maximo a cada 12 horas
+// (ate 3 por vez) para nao lotar o canal. A maioria nao tem
+// codigo: a pessoa toca em "Aplicar" na pagina e o cupom entra
+// na conta dela.
 const POSTED_COUPONS_PATH = path.join(__dirname, 'posted-cupons.json');
+const COUPONS_INTERVAL_MS = 12 * 60 * 60 * 1000;
 async function checkCoupons() {
   if (!channelChat) return;
   let posted = {};
   try { posted = JSON.parse(fs.readFileSync(POSTED_COUPONS_PATH, 'utf8')); } catch {}
+  const last = Date.parse(posted._ultimaVerificacao || '');
+  if (Number.isFinite(last) && Date.now() - last < COUPONS_INTERVAL_MS) return;
   const coupons = await fetchCoupons();
-  const fresh = coupons.filter((c) => !posted[c.code]).slice(0, 3);
+  if (!coupons.length) return; // sem cupom: tenta de novo na proxima rodada
+  posted._ultimaVerificacao = new Date().toISOString();
+  const fresh = coupons.filter((c) => !posted[c.key]).slice(0, 3);
   for (const c of fresh) {
-    const text = ['🎟️ *CUPOM MERCADO LIVRE*', '', `Use o cupom: *${c.code}*`, c.context, '', 'Aplique no carrinho antes de pagar. Pode esgotar!'].join('\n');
+    const lines = ['🎟️ *CUPOM MERCADO LIVRE*', '', `🔥 *${c.discount}*`];
+    for (const condition of c.conditions) lines.push(condition);
+    lines.push('');
+    if (c.code) lines.push(`Use o código: *${c.code}*`);
+    lines.push('👉 Pegue aqui: https://www.mercadolivre.com.br/cupons');
+    lines.push('Toque em *Aplicar* no cupom para ele entrar na sua conta. Pode esgotar!');
     try {
-      await channelChat.sendMessage(text, { linkPreview: false });
-      posted[c.code] = new Date().toISOString();
-      console.log(`[cupons] ✅ Postado cupom ${c.code}`);
+      await channelChat.sendMessage(lines.join('\n'), { linkPreview: false });
+      posted[c.key] = new Date().toISOString();
+      console.log(`[cupons] ✅ Postado cupom ${c.discount}`);
     } catch (e) { console.error('[cupons] falha ao postar:', e.message); }
   }
   fs.writeFileSync(POSTED_COUPONS_PATH, JSON.stringify(posted, null, 2));

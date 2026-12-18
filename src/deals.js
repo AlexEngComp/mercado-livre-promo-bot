@@ -765,8 +765,44 @@ function formatDeal(deal, link) {
 }
 
 // Cupons da pagina oficial mercadolivre.com.br/cupons (pedido
-// do Alex, 18/12/2026). Le o texto da pagina logada e extrai
-// codigos com o desconto ao redor.
+// do Alex, 18/12/2026). A maioria dos cupons dessa pagina NAO tem
+// codigo digitavel: a pessoa toca em "Aplicar" e o cupom entra na
+// conta dela. Por isso o robo posta o desconto + condicoes + link
+// da pagina, e so mostra codigo quando a pagina escreve
+// "codigo: XXX" de forma explicita. (A primeira versao pegava
+// qualquer palavra em caixa alta perto de um desconto e podia
+// postar uma palavra comum como se fosse codigo.)
+function parseCoupons(text) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const coupons = [];
+  const seen = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/(\d{1,2}\s*%\s*OFF|R\$\s*[\d.]+(?:,\d{2})?\s*OFF)/i);
+    if (!m || lines[i].length > 60) continue;
+    const discount = m[1].replace(/\s+/g, ' ').toUpperCase();
+    const conditions = [];
+    let code = null;
+    for (let j = i + 1; j < Math.min(lines.length, i + 7); j++) {
+      const line = lines[j];
+      if (/^(aplicar|pegar cupom|usar cupom|ver produtos|ativar)$/i.test(line)) break;
+      if (/(\d{1,2}\s*%\s*OFF|R\$\s*[\d.]+(?:,\d{2})?\s*OFF)/i.test(line)) break;
+      const codeMatch = line.match(/c[oó]digo[:\s]+([A-Z0-9]{5,20})\b/i);
+      if (codeMatch) { code = codeMatch[1].toUpperCase(); continue; }
+      if (/(compra m[ií]nima|acima de|limite|vence|v[aá]lid|acaba|em compras|desconto m[aá]ximo)/i.test(line)
+        && line.length <= 90 && conditions.length < 3) {
+        conditions.push(line);
+      }
+    }
+    const key = (discount + '|' + conditions.join('|') + '|' + (code || ''))
+      .toLowerCase().replace(/\s+/g, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    coupons.push({ key, discount, conditions, code });
+    if (coupons.length >= 20) break;
+  }
+  return coupons;
+}
+
 async function fetchCoupons() {
   let browser = null;
   try {
@@ -780,21 +816,7 @@ async function fetchCoupons() {
       await new Promise((r) => setTimeout(r, 1200));
     }
     const text = await page.evaluate(() => document.body ? document.body.innerText : '').catch(() => '');
-    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-    const coupons = [];
-    const seen = new Set();
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/\b([A-Z][A-Z0-9]{5,24})\b/);
-      if (!m) continue;
-      const code = m[1];
-      if (seen.has(code)) continue;
-      const context = lines.slice(Math.max(0, i - 3), i + 4).join(' ');
-      if (!/(%|OFF|R\$|desconto|cupom)/i.test(context)) continue;
-      if (/^(MERCADO|MERCADOLIVRE|CUPONS|OFERTAS)$/.test(code)) continue;
-      seen.add(code);
-      coupons.push({ code, context: context.slice(0, 180) });
-      if (coupons.length >= 20) break;
-    }
+    const coupons = parseCoupons(text);
     console.log(`[cupons] ${coupons.length} cupom(ns) encontrado(s) na pagina de cupons.`);
     return coupons;
   } catch (e) {
@@ -806,6 +828,7 @@ async function fetchCoupons() {
 }
 
 module.exports = {
+  parseCoupons,
   fetchCoupons,
   fetchDeals,
   fetchQuery,
