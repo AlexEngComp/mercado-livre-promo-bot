@@ -140,7 +140,9 @@ async function checkAndPostInner() {
         let ok = false;
         if (deal.image && /^https?:\/\//.test(deal.image)) {
           try {
-            const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
+            let media;
+            try { media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true }); }
+            catch { media = await MessageMedia.fromUrl(deal.imageFallback || deal.image, { unsafeMime: true }); }
             await target.sendMessage(media, { caption: text });
             ok = true;
           } catch (e) {
@@ -190,7 +192,9 @@ async function checkCosmetics(token) {
       let ok = false;
       if (deal.image && /^https?:\/\//.test(deal.image)) {
         try {
-          const media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true });
+          let media;
+          try { media = await MessageMedia.fromUrl(deal.image, { unsafeMime: true }); }
+          catch { media = await MessageMedia.fromUrl(deal.imageFallback || deal.image, { unsafeMime: true }); }
           await cosmeticsChannelChat.sendMessage(media, { caption: text });
           ok = true;
         } catch {}

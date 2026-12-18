@@ -524,9 +524,8 @@ async function generateAffiliateLink(browser, deal) {
     if (bigImage) {
       // Versao original da foto no servidor do ML (-O), maior
       // que a do og:image.
-      deal.image = bigImage
-        .replace(/-[A-Z]\.(jpg|webp|png)/i, '-O.$1')
-        .replace('D_NQ_NP_', 'D_NQ_NP_2X_');
+      deal.image = bigImage.replace(/-[A-Z]\.(jpg|webp|png)/i, '-O.$1');
+      deal.imageFallback = bigImage;
     }
     await page.evaluate(() => window.scrollTo(0, 0)).catch(() => null);
     await new Promise((r) => setTimeout(r, 1000));
