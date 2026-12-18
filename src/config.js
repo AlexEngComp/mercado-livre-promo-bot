@@ -12,8 +12,8 @@ module.exports = {
   cosmeticsChannelName: 'O Melhor Preço de Cosméticos',
   cosmeticsQueries: ['cosméticos', 'perfume', 'maquiagem', 'skincare', 'shampoo', 'protetor solar', 'hidratante corporal', 'batom'],
 
-  // Verificar promoções a cada 20 minutos (pedido do Alex, 17/12/2026).
-  checkIntervalMinutes: 20,
+  // Verificar promoções a cada 15 minutos (pedido do Alex, 18/12/2026).
+  checkIntervalMinutes: 15,
 
   // Máximo de ofertas novas por verificação (para não inundar o grupo).
   // Com verificação a cada 20 min, 2 por rodada = até 6/hora por canal
