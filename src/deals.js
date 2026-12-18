@@ -793,6 +793,9 @@ function parseCoupons(text) {
         conditions.push(line);
       }
     }
+    // Sem cupom de maquininha/Mercado Pago (pedido do Alex).
+    const around = lines.slice(Math.max(0, i - 4), i + 7).join(' ');
+    if (/(maquininha|mercado pago|point|taxa zero|leitores? de cart)/i.test(around)) continue;
     const key = (discount + '|' + conditions.join('|') + '|' + (code || ''))
       .toLowerCase().replace(/\s+/g, '');
     if (seen.has(key)) continue;
