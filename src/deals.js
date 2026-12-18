@@ -673,6 +673,15 @@ async function fetchDeals(config, token, excludeIds) {
         } catch (e) {
           console.error('[ofertas] página de ofertas falhou:', e.message);
         }
+        // Recomendados do afiliado (pedido do Alex, 18/12/2026):
+        // mais vendidos/virais e ganhos extras.
+        try {
+          const rec = await scrapeQuery('https://www.mercadolivre.com.br/afiliados/hub?is_affiliate=true', 60, browser);
+          rec.forEach(keep);
+          console.log(`[ofertas] Recomendados do afiliado: ${rec.length} produto(s).`);
+        } catch (e) {
+          console.error('[ofertas] recomendados do afiliado falhou:', e.message);
+        }
       }
       if (!all.length) {
         for (const q of config.queries) {
