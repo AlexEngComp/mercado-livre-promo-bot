@@ -1,9 +1,9 @@
 {
   "dependencies": {
     "qrcode-terminal": "^0.12.0",
-    "whatsapp-web.js": "^1.26.0"
+    "whatsapp-web.js": "^1.34.8"
   },
-  "description": "Robô de promoções do Mercado Livre para WhatsApp — posta ofertas com desconto no grupo 'o melhor preço'",
+  "description": "Rob\u00f4 de promo\u00e7\u00f5es do Mercado Livre para WhatsApp \u2014 posta ofertas com desconto no grupo 'o melhor pre\u00e7o'",
   "engines": {
     "node": ">=18"
   },
