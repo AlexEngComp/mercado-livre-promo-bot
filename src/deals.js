@@ -335,7 +335,7 @@ async function lightenPage(page) {
   await page.setRequestInterception(true).catch(() => null);
   page.on('request', (req) => {
     const type = req.resourceType();
-    if (type === 'image' || type === 'media' || type === 'font') req.abort().catch(() => null);
+    if ((type === 'image' || type === 'media' || type === 'font') && !/captcha|recaptcha|google\.com/.test(req.url())) req.abort().catch(() => null);
     else req.continue().catch(() => null);
   });
 }
