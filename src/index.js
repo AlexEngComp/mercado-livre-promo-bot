@@ -165,7 +165,40 @@ async function checkAndPostInner() {
   }
   console.log(`[ofertas] ${fresh.length} oferta(s) nova(s) nesta verificação.`);
   await checkCosmetics(token);
+  await checkChannelCoupons();
   await checkCoupons();
+}
+
+
+// Cupons do canal oficial "Afiliados e Criadores Mercado Livre"
+// (pedido do Alex, 19/12/2026): le mensagens novas com cupom e
+// reposta no canal principal, sem repetir.
+const POSTED_CHANNEL_COUPONS_PATH = path.join(__dirname, 'posted-canal-cupons.json');
+async function checkChannelCoupons() {
+  if (!channelChat) return;
+  try {
+    const chats = await client.getChats();
+    let channels = chats.filter((c) => c.isChannel || (c.id && c.id.server === 'newsletter'));
+    if (!channels.length && typeof client.getChannels === 'function') channels = await client.getChannels();
+    const source = channels.find((c) => (c.name || '').toLowerCase().includes('afiliados e criadores'));
+    if (!source) { console.log('[cupons-canal] canal oficial nao encontrado.'); return; }
+    let posted = {};
+    try { posted = JSON.parse(fs.readFileSync(POSTED_CHANNEL_COUPONS_PATH, 'utf8')); } catch {}
+    const msgs = await source.fetchMessages({ limit: 20 });
+    let count = 0;
+    for (const msg of msgs) {
+      const text = msg.body || '';
+      if (!/cupom|OFF/i.test(text)) continue;
+      const id = msg.id && msg.id._serialized ? msg.id._serialized : text.slice(0, 80);
+      if (posted[id]) continue;
+      await channelChat.sendMessage(text);
+      posted[id] = new Date().toISOString();
+      count++;
+      if (count >= 3) break;
+    }
+    fs.writeFileSync(POSTED_CHANNEL_COUPONS_PATH, JSON.stringify(posted, null, 2));
+    console.log(`[cupons-canal] ${count} cupom(ns) repostado(s).`);
+  } catch (e) { console.error('[cupons-canal] falhou:', e.message); }
 }
 
 // Cupons do Mercado Livre (pedido do Alex, 18/12/2026): posta
