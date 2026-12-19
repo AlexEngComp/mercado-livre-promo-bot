@@ -5,3 +5,5 @@ src/.chrome-profile-bot/
 src/posted.json
 src/.ml-tokens.json
 src/posted-cosmeticos.json
+src/posted-cupons.json
+src/posted-canal-cupons.json

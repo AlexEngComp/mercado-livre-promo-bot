@@ -182,22 +182,44 @@ async function checkChannelCoupons() {
     if (!channels.length && typeof client.getChannels === 'function') channels = await client.getChannels();
     const source = channels.find((c) => (c.name || '').toLowerCase().includes('afiliados e criadores'));
     if (!source) { console.log('[cupons-canal] canal oficial nao encontrado.'); return; }
-    let posted = {};
+    let posted = null;
     try { posted = JSON.parse(fs.readFileSync(POSTED_CHANNEL_COUPONS_PATH, 'utf8')); } catch {}
     const msgs = await source.fetchMessages({ limit: 20 });
+    // Primeira rodada: so registra o que ja existe no canal, sem
+    // repostar. Cupom antigo pode ja ter vencido (o do print do
+    // Alex era das 15:03 do dia anterior). Daqui em diante, so
+    // mensagem nova entra.
+    if (!posted) {
+      posted = {};
+      for (const msg of msgs) {
+        const id = msg.id && msg.id._serialized ? msg.id._serialized : (msg.body || '').slice(0, 80);
+        if (id) posted[id] = new Date().toISOString();
+      }
+      fs.writeFileSync(POSTED_CHANNEL_COUPONS_PATH, JSON.stringify(posted, null, 2));
+      console.log('[cupons-canal] primeira rodada: cupons antigos registrados sem repostar; os proximos novos serao repostados.');
+      return;
+    }
     let count = 0;
     for (const msg of msgs) {
       const text = msg.body || '';
       if (!/cupom|OFF/i.test(text)) continue;
       const id = msg.id && msg.id._serialized ? msg.id._serialized : text.slice(0, 80);
       if (posted[id]) continue;
-      await channelChat.sendMessage(text);
+      // Reposta com a imagem original quando tiver; se falhar, so o texto.
+      let sent = false;
+      if (msg.hasMedia) {
+        try {
+          const media = await msg.downloadMedia();
+          if (media) { await channelChat.sendMessage(media, { caption: text }); sent = true; }
+        } catch (e) { console.error('[cupons-canal] imagem falhou, postando so texto:', e.message); }
+      }
+      if (!sent) await channelChat.sendMessage(text);
       posted[id] = new Date().toISOString();
       count++;
       if (count >= 3) break;
     }
     fs.writeFileSync(POSTED_CHANNEL_COUPONS_PATH, JSON.stringify(posted, null, 2));
-    console.log(`[cupons-canal] ${count} cupom(ns) repostado(s).`);
+    console.log(`[cupons-canal] ${count} cupom(ns) novo(s) repostado(s).`);
   } catch (e) { console.error('[cupons-canal] falhou:', e.message); }
 }
 
