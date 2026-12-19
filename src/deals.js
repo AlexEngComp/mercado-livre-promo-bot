@@ -356,10 +356,10 @@ async function scrapeQuery(query, limit, browser) {
     // carrega aos poucos conforme desce).
     for (let i = 0; i < 4; i++) {
       await page.evaluate(() => window.scrollBy(0, window.innerHeight * 2)).catch(() => null);
-      await new Promise((r) => setTimeout(r, 1200));
+      await new Promise((r) => setTimeout(r, 600));
     }
     // Deixa a lista terminar de carregar.
-    await new Promise((r) => setTimeout(r, 2000));
+    await new Promise((r) => setTimeout(r, 1000));
     // Dispensa o banner de cookies, se aparecer ("Aceitar cookies" /
     // "Entendi"). Só tenta clicar; nunca falha a busca se não existir.
     await page.evaluate(() => {
@@ -367,7 +367,7 @@ async function scrapeQuery(query, limit, browser) {
       const banner = btns.find((b) => /aceitar cookies|entendi|aceitar/i.test(b.textContent || ''));
       if (banner) banner.click();
     }).catch(() => null);
-    await new Promise((r) => setTimeout(r, 800));
+    await new Promise((r) => setTimeout(r, 400));
     const raw = await page.evaluate(extractItemsFromPage);
     // Debug: se nenhum cartão foi achado, mostra o título da página e
     // o início do texto visível — distingue página de captcha/bloqueio
@@ -734,7 +734,7 @@ async function fetchDeals(config, token, excludeIds) {
             console.error(`[ofertas] raspagem "${q}" falhou:`, e.message);
           }
           // Pausa entre buscas para não parecer robô apressado.
-          await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 3000));
+          await new Promise((r) => setTimeout(r, config.scrapeDelayMs || 1500));
         }
       }
       // Gera link de afiliado SÓ das ofertas que vão postar
@@ -867,7 +867,7 @@ async function fetchCoupons() {
     await new Promise((r) => setTimeout(r, 5000));
     for (let i = 0; i < 5; i++) {
       await page.evaluate(() => window.scrollBy(0, 1200)).catch(() => null);
-      await new Promise((r) => setTimeout(r, 1200));
+      await new Promise((r) => setTimeout(r, 600));
     }
     const text = await page.evaluate(() => document.body ? document.body.innerText : '').catch(() => '');
     const coupons = parseCoupons(text);
