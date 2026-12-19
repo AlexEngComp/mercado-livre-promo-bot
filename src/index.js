@@ -181,9 +181,9 @@ async function checkCoupons() {
   let posted = {};
   try { posted = JSON.parse(fs.readFileSync(POSTED_COUPONS_PATH, 'utf8')); } catch {}
   const last = Date.parse(posted._ultimaVerificacao || '');
-  if (Number.isFinite(last) && Date.now() - last < COUPONS_INTERVAL_MS) return;
+  if (Number.isFinite(last) && Date.now() - last < COUPONS_INTERVAL_MS) { console.log('[cupons] aguardando 12h desde a ultima verificacao.'); return; }
   const coupons = await fetchCoupons();
-  if (!coupons.length) return; // sem cupom: tenta de novo na proxima rodada
+  if (!coupons.length) { console.log('[cupons] nenhum cupom encontrado nesta rodada.'); return; }
   posted._ultimaVerificacao = new Date().toISOString();
   const fresh = coupons.filter((c) => !posted[c.key]).slice(0, 3);
   for (const c of fresh) {
