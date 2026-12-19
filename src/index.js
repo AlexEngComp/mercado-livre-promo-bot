@@ -153,6 +153,7 @@ async function checkAndPostInner() {
         sent = true;
       }
       posted[deal.id] = new Date().toISOString();
+      posted['titulo:' + (deal.title || '').toLowerCase().replace(/\s+/g, ' ').trim()] = new Date().toISOString();
       console.log(`[ofertas] ✅ Postado: ${deal.title} (-${deal.discountPct}%)`);
     } catch (e) {
       console.error(`[ofertas] Falha ao postar ${deal.id}:`, e.message);

@@ -671,7 +671,7 @@ async function fetchDeals(config, token, excludeIds) {
     // Mesmo produto de vendedores diferentes (título igual) só
     // entra uma vez, para não repetir no grupo.
     const titleKey = (d.title || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    if (seenTitles.has(titleKey)) return;
+    if (seenTitles.has(titleKey) || excluded.has('titulo:' + titleKey)) return;
     seen.add(d.id);
     seenTitles.add(titleKey);
     if (d.discountPct >= config.minDiscountPercent) all.push(d);
