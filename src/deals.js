@@ -696,6 +696,20 @@ async function fetchDeals(config, token, excludeIds) {
         }
         // Recomendados do afiliado (pedido do Alex, 18/12/2026):
         // mais vendidos/virais e ganhos extras.
+        // Ofertas relampago + mais vendidos girando categoria
+        // (ideia aprovada pelo Alex, 18/12/2026).
+        try {
+          const rel = await scrapeQuery('https://www.mercadolivre.com.br/ofertas?promotion_type=lightning', 40, browser);
+          rel.forEach(keep);
+          console.log(`[ofertas] Relampago: ${rel.length} produto(s).`);
+        } catch (e) { console.error('[ofertas] relampago falhou:', e.message); }
+        try {
+          const cats = ['eletronicos', 'casa', 'pet shop', 'ferramentas', 'games', 'eletrodomesticos'];
+          const cat = cats[new Date().getHours() % cats.length];
+          const mv = await scrapeQuery('mais vendidos ' + cat, 20, browser);
+          mv.forEach(keep);
+          console.log(`[ofertas] Mais vendidos (${cat}): ${mv.length} produto(s).`);
+        } catch (e) { console.error('[ofertas] mais vendidos falhou:', e.message); }
         try {
           const natal = await scrapeQuery('natal', 20, browser);
           natal.forEach(keep);
