@@ -16,6 +16,7 @@ const config = require('./config');
 const { fetchDeals, fetchCoupons, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
 const { getAccessToken } = require('./ml-auth');
 const { headlinesFor } = require('./headlines');
+const { aiHeadlines } = require('./ai');
 
 const POSTED_PATH = path.join(__dirname, 'posted.json');
 
@@ -30,6 +31,15 @@ function loadPosted() {
 }
 function savePosted(posted) {
   fs.writeFileSync(POSTED_PATH, JSON.stringify(posted, null, 2));
+}
+
+// Chamada da oferta: se o Alex salvou a chave do Gemini em
+// src/.gemini-key.txt, a IA escreve; senao, ou se ela falhar,
+// usa as frases da Ginga em src/headlines.js.
+async function getHeadlines(deals) {
+  const ai = await aiHeadlines(deals);
+  const mine = headlinesFor(deals);
+  return deals.map((_, i) => (ai && ai[i]) || mine[i]);
 }
 
 // ---------- WhatsApp ----------
@@ -128,7 +138,7 @@ async function checkAndPostInner() {
   }
   const affiliateLinks = loadAffiliateLinks(config);
   let affiliatedCount = 0;
-  const headlines = headlinesFor(fresh);
+  const headlines = await getHeadlines(fresh);
   for (let i = 0; i < fresh.length; i++) {
     const deal = fresh[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
@@ -280,7 +290,7 @@ async function checkCosmetics(token) {
   }
   const affiliateLinks = loadAffiliateLinks(config);
   const freshCosmetics = deals.filter((d) => !posted[d.id]);
-  const headlines = headlinesFor(freshCosmetics);
+  const headlines = await getHeadlines(freshCosmetics);
   for (let i = 0; i < freshCosmetics.length; i++) {
     const deal = freshCosmetics[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
