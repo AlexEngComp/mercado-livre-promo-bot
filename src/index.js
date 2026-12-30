@@ -16,7 +16,7 @@ const config = require('./config');
 const { fetchDeals, fetchCoupons, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
 const { getAccessToken } = require('./ml-auth');
 const { headlinesFor } = require('./headlines');
-const { aiHeadlines } = require('./ai');
+const { aiHeadlines, aiPick } = require('./ai');
 
 const POSTED_PATH = path.join(__dirname, 'posted.json');
 
@@ -36,10 +36,35 @@ function savePosted(posted) {
 // Chamada da oferta: se o Alex salvou a chave do Gemini em
 // src/.gemini-key.txt, a IA escreve; senao, ou se ela falhar,
 // usa as frases da Ginga em src/headlines.js.
-async function getHeadlines(deals) {
-  const ai = await aiHeadlines(deals);
+async function getHeadlines(deals, tone) {
+  const ai = await aiHeadlines(deals, tone);
   const mine = headlinesFor(deals);
   return deals.map((_, i) => (ai && ai[i]) || mine[i]);
+}
+
+// IA escolhe as melhores de uma lista maior; se ela parar/falhar,
+// o robo assume e posta as primeiras (maior desconto) como antes.
+async function pickBest(deals, count, tone) {
+  const idx = await aiPick(deals, count, tone);
+  if (!idx) return deals.slice(0, count);
+  return idx.map((i) => deals[i]);
+}
+
+// Oferta do dia: uma vez por dia, a melhor da rodada ganha selo.
+const OFERTA_DIA_PATH = path.join(__dirname, 'oferta-do-dia.json');
+function markOfertaDoDia(deals, headlines) {
+  try {
+    const today = new Date().toLocaleDateString('pt-BR');
+    let saved = {};
+    try { saved = JSON.parse(fs.readFileSync(OFERTA_DIA_PATH, 'utf8')); } catch {}
+    if (saved.day === today || !deals.length) return headlines;
+    let best = 0;
+    deals.forEach((d, i) => { if ((d.discountPct || 0) > (deals[best].discountPct || 0)) best = i; });
+    headlines[best] = `🏆 OFERTA DO DIA 🏆 ${headlines[best]}`;
+    fs.writeFileSync(OFERTA_DIA_PATH, JSON.stringify({ day: today, title: deals[best].title }));
+    console.log('[ia] oferta do dia marcada:', deals[best].title);
+  } catch {}
+  return headlines;
 }
 
 // ---------- WhatsApp ----------
@@ -124,13 +149,13 @@ async function checkAndPostInner() {
   try {
     // Já postados fora da busca: as 5 vagas vão para ofertas novas,
     // e o link de afiliado só é gerado para quem vai postar.
-    deals = await fetchDeals(config, token, new Set(Object.keys(posted)));
+    deals = await fetchDeals({ ...config, maxPerCheck: config.candidatePool || 10 }, token, new Set(Object.keys(posted)));
   } catch (e) {
     console.error('[ofertas] Falha ao buscar ofertas:', e.message);
     await checkCosmetics(token);
     return;
   }
-  const fresh = deals.filter((d) => !posted[d.id]);
+  const fresh = await pickBest(deals.filter((d) => !posted[d.id]), config.maxPerCheck);
   if (!fresh.length) {
     console.log('[ofertas] Nenhuma oferta nova com desconto nesta verificação.');
     await checkCosmetics(token);
@@ -138,7 +163,7 @@ async function checkAndPostInner() {
   }
   const affiliateLinks = loadAffiliateLinks(config);
   let affiliatedCount = 0;
-  const headlines = await getHeadlines(fresh);
+  const headlines = markOfertaDoDia(fresh, await getHeadlines(fresh));
   for (let i = 0; i < fresh.length; i++) {
     const deal = fresh[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
@@ -236,6 +261,15 @@ async function checkChannelCoupons() {
   } catch (e) { console.error('[cupons-canal] falhou:', e.message); }
 }
 
+const COUPON_LINES = [
+  '🚨 *NOVO CUPOM MERCADO LIVRE* 🚨',
+  '🎟️ *CUPOM NOVO PRA ECONOMIZAR* 🎟️',
+  '💸 *DESCONTO EXTRA COM CUPOM* 💸',
+];
+function pickCouponLine() {
+  return COUPON_LINES[Math.floor(Math.random() * COUPON_LINES.length)];
+}
+
 // Cupons do Mercado Livre (pedido do Alex, 18/12/2026): posta
 // cupons novos no canal principal, sem repetir. A pagina tem
 // milhares de cupons, entao confere no maximo a cada 12 horas
@@ -255,7 +289,7 @@ async function checkCoupons() {
   posted._ultimaVerificacao = new Date().toISOString();
   const fresh = coupons.filter((c) => !posted[c.key]).slice(0, 3);
   for (const c of fresh) {
-    const lines = ['🚨 *NOVO CUPOM MERCADO LIVRE* 🚨', 'Toque na imagem para ativar o cupom', 'https://www.mercadolivre.com.br/cupons', ''];
+    const lines = [pickCouponLine(), 'Toque na imagem para ativar o cupom', 'https://www.mercadolivre.com.br/cupons', ''];
     if (c.code) lines.push(`🎟️ *${c.code}*`);
     lines.push(`🔥 *${c.discount}*`);
     for (const condition of c.conditions) lines.push(condition);
@@ -283,14 +317,14 @@ async function checkCosmetics(token) {
   };
   let deals;
   try {
-    deals = await fetchDeals(cosmeticsConfig, token, new Set(Object.keys(posted)));
+    deals = await fetchDeals({ ...cosmeticsConfig, maxPerCheck: config.candidatePool || 10 }, token, new Set(Object.keys(posted)));
   } catch (e) {
     console.error('[cosméticos] Falha ao buscar:', e.message);
     return;
   }
   const affiliateLinks = loadAffiliateLinks(config);
-  const freshCosmetics = deals.filter((d) => !posted[d.id]);
-  const headlines = await getHeadlines(freshCosmetics);
+  const freshCosmetics = await pickBest(deals.filter((d) => !posted[d.id]), config.maxPerCheck, 'cosmeticos e beleza');
+  const headlines = await getHeadlines(freshCosmetics, 'cosmeticos e beleza');
   for (let i = 0; i < freshCosmetics.length; i++) {
     const deal = freshCosmetics[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);

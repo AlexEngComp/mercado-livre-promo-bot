@@ -20,6 +20,10 @@ module.exports = {
   // (5 por rodada daria até 15/hora). Ajuste do Alex pendente, 17/12/2026.
   maxPerCheck: 5,
 
+  // Candidatas por rodada: a IA escolhe as 5 melhores dessas.
+  // Maior = rodada mais lenta (gera link de afiliado de todas).
+  candidatePool: 10,
+
   // Desconto mínimo em % para uma oferta entrar no grupo.
   // 0 = postar TODAS as ofertas encontradas (pedido do Alex, 2026-12-10).
   // Para voltar a filtrar só com desconto, suba de novo (ex.: 15).
