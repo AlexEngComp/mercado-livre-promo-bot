@@ -808,7 +808,7 @@ function formatBRL(value) {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function formatDeal(deal, link) {
+function formatDeal(deal, link, headline) {
   // Formato pedido pelo Alex (17/12/2026), igual aos grupos de
   // promoção: foto do produto com esta legenda.
   // ✅ Nome do produto
@@ -818,6 +818,7 @@ function formatDeal(deal, link) {
     ? `🔥 DE ${formatBRL(deal.originalPrice)} | POR *${formatBRL(deal.price)}* (-${deal.discountPct}%)`
     : `🔥 POR *${formatBRL(deal.price)}*`;
   const lines = [
+    ...(headline ? [`*${headline}*`, ''] : []),
     `✅ *${deal.title}*`,
     '',
     priceLine,

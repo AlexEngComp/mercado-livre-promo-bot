@@ -15,6 +15,7 @@ const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const config = require('./config');
 const { fetchDeals, fetchCoupons, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
 const { getAccessToken } = require('./ml-auth');
+const { aiHeadlines } = require('./ai');
 
 const POSTED_PATH = path.join(__dirname, 'posted.json');
 
@@ -127,11 +128,13 @@ async function checkAndPostInner() {
   }
   const affiliateLinks = loadAffiliateLinks(config);
   let affiliatedCount = 0;
-  for (const deal of fresh) {
+  const headlines = await aiHeadlines(fresh);
+  for (let i = 0; i < fresh.length; i++) {
+    const deal = fresh[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
     if (link.affiliated) affiliatedCount += 1;
     try {
-      const text = formatDeal(deal, link);
+      const text = formatDeal(deal, link, headlines && headlines[i]);
       // Posta com a foto do produto e a oferta na legenda.
       // Se a foto falhar, posta só o texto.
       let sent = false;
@@ -276,9 +279,12 @@ async function checkCosmetics(token) {
     return;
   }
   const affiliateLinks = loadAffiliateLinks(config);
-  for (const deal of deals.filter((d) => !posted[d.id])) {
+  const freshCosmetics = deals.filter((d) => !posted[d.id]);
+  const headlines = await aiHeadlines(freshCosmetics);
+  for (let i = 0; i < freshCosmetics.length; i++) {
+    const deal = freshCosmetics[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
-    const text = formatDeal(deal, link);
+    const text = formatDeal(deal, link, headlines && headlines[i]);
     try {
       let ok = false;
       if (deal.image && /^https?:\/\//.test(deal.image)) {
