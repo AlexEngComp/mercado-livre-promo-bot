@@ -15,7 +15,7 @@ const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const config = require('./config');
 const { fetchDeals, fetchCoupons, applyAffiliateLink, formatDeal, loadAffiliateLinks } = require('./deals');
 const { getAccessToken } = require('./ml-auth');
-const { aiHeadlines } = require('./ai');
+const { headlinesFor } = require('./headlines');
 
 const POSTED_PATH = path.join(__dirname, 'posted.json');
 
@@ -128,7 +128,7 @@ async function checkAndPostInner() {
   }
   const affiliateLinks = loadAffiliateLinks(config);
   let affiliatedCount = 0;
-  const headlines = await aiHeadlines(fresh);
+  const headlines = headlinesFor(fresh);
   for (let i = 0; i < fresh.length; i++) {
     const deal = fresh[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
@@ -280,7 +280,7 @@ async function checkCosmetics(token) {
   }
   const affiliateLinks = loadAffiliateLinks(config);
   const freshCosmetics = deals.filter((d) => !posted[d.id]);
-  const headlines = await aiHeadlines(freshCosmetics);
+  const headlines = headlinesFor(freshCosmetics);
   for (let i = 0; i < freshCosmetics.length; i++) {
     const deal = freshCosmetics[i];
     const link = applyAffiliateLink(deal, config, affiliateLinks);
