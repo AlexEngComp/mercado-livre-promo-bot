@@ -711,11 +711,24 @@ async function fetchDeals(config, token, excludeIds) {
           console.log(`[ofertas] Mais vendidos (${cat}): ${mv.length} produto(s).`);
         } catch (e) { console.error('[ofertas] mais vendidos falhou:', e.message); }
         try {
-          const natal = await scrapeQuery('natal', 20, browser);
-          natal.forEach(keep);
-          console.log(`[ofertas] Natal: ${natal.length} produto(s).`);
+          // Busca sazonal gira sozinha pela data: natal ate 25/12,
+          // ano novo de 26 a 31/12 e verao em janeiro. Sem isso o
+          // canal seguiria postando produto de Natal depois do
+          // feriado (preparado em 23/12/2026).
+          const hoje = new Date();
+          const mes = hoje.getMonth() + 1;
+          const dia = hoje.getDate();
+          const sazonal = mes === 12 && dia <= 25 ? 'natal'
+            : mes === 12 ? 'ano novo'
+            : mes === 1 ? 'verao'
+            : null;
+          if (sazonal) {
+            const itens = await scrapeQuery(sazonal, 20, browser);
+            itens.forEach(keep);
+            console.log(`[ofertas] Sazonal (${sazonal}): ${itens.length} produto(s).`);
+          }
         } catch (e) {
-          console.error('[ofertas] natal falhou:', e.message);
+          console.error('[ofertas] sazonal falhou:', e.message);
         }
         try {
           const rec = await scrapeQuery('https://www.mercadolivre.com.br/afiliados/hub?is_affiliate=true', 60, browser);
